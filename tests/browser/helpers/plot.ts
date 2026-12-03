@@ -2,10 +2,13 @@ import { expect, type Page } from "@playwright/test";
 
 export async function openPlotMenu(page: Page) {
   await expect(page.locator(".battlefield-canvas")).toBeVisible();
+  // Pixel captures temporarily hide the HUD. Use the responsive layout to
+  // identify its opener, then wait for that control to be usable again.
+  if (!await page.evaluate(() => window.matchMedia("(max-width: 760px)").matches)) return;
   const menu = page.locator(".mobile-plot-menu");
-  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") !== "true") {
-    await menu.click();
-  }
+  await expect(menu).toBeVisible();
+  if (await menu.getAttribute("aria-expanded") !== "true") await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
 }
 
 export async function openPlotData(page: Page) {
