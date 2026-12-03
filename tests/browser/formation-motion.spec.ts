@@ -75,6 +75,7 @@ async function openForceDesign(page: Page) {
   await page.locator("#strategic-partner-theory").selectOption("clausewitz");
   await page.locator("#strategic-guardrail").selectOption("escalation");
   await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN", exact: true }).click();
+  await expect(page.locator(".force-panel")).toBeFocused();
 }
 
 async function addUnits(page: Page, name: string, count: number) {
@@ -97,7 +98,7 @@ async function addUnits(page: Page, name: string, count: number) {
   // renderer's 500ms roster debounce to combine a rapid sequence. Pointer
   // stability waits can otherwise force a separate software-GPU rebuild at
   // every increment of a 99-unit boundary fixture.
-  for (let index = 0; index < count; index++) await page.keyboard.press("Enter");
+  for (let index = 0; index < count; index++) await add.press("Enter");
 }
 
 async function retain(testInfo: TestInfo, name: string, body: Buffer | string, contentType: string) {

@@ -43,9 +43,12 @@ async function expectInvisibleEdges(locator: Locator, label: string) {
 }
 
 async function expectVisibleEdges(locator: Locator, label: string) {
-  const edges = await paintedEdges(locator);
-  expect(edges.length, `${label} should retain border geometry`).toBeGreaterThan(0);
-  for (const edge of edges) expect(colorAlpha(edge.color), `${label}: ${edge.color}`).toBeGreaterThan(0);
+  // The contrast query can match a frame before the browser paints the new border color.
+  await expect(async () => {
+    const edges = await paintedEdges(locator);
+    expect(edges.length, `${label} should retain border geometry`).toBeGreaterThan(0);
+    for (const edge of edges) expect(colorAlpha(edge.color), `${label}: ${edge.color}`).toBeGreaterThan(0);
+  }).toPass({ timeout: 5_000 });
 }
 
 async function expectFocusedOutline(locator: Locator) {
