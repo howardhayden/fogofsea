@@ -586,7 +586,7 @@ button { font: inherit; }
 .legend summary:focus-visible,
 .environment-readout summary:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; }
 .hud-label-short, .mobile-plot-menu { display: none; }
-.battlefield-focus-ship, .mobile-plot-menu {
+.mobile-plot-menu {
   position: absolute;
   z-index: 6;
   min-height: 44px;
@@ -599,9 +599,10 @@ button { font: inherit; }
   text-transform: uppercase;
   cursor: pointer;
 }
-.battlefield-focus-ship { left: var(--battlefield-safe-left, 20px); top: 88px; }
-.mobile-plot-menu:focus-visible, .battlefield-focus-ship:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 2px; }
-.mobile-plot-menu:hover, .battlefield-focus-ship:hover { border-color: var(--state-line); }
+.plot-focus-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; width: 100%; margin-top: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: var(--raised); font: 650 12px var(--font-data); cursor: pointer; }
+.plot-focus-action kbd { font: inherit; color: var(--muted); }
+.mobile-plot-menu:focus-visible, .plot-focus-action:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 2px; }
+.mobile-plot-menu:hover, .plot-focus-action:hover { border-color: var(--state-line); }
 .plot-data-details { margin-top: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(145deg, rgba(255, 255, 255, .07), transparent 58%), color-mix(in srgb, var(--panel) 74%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 8px 20px rgba(3, 11, 18, .16); }
 .plot-data-details > strong { display: block; margin-bottom: 8px; color: var(--muted); font: 650 10px var(--font-data); letter-spacing: .07em; }
 .plot-data-telemetry { min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -621,9 +622,11 @@ button { font: inherit; }
 .legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .legend .unknown { background: var(--danger); }
 .legend .objective { background: transparent; border: 1px solid var(--gold); }
-.depth-control { position: absolute; z-index: 6; top: 107px; left: 20px; display: grid; width: 104px; padding: 3px; border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(145deg, rgba(255, 255, 255, .075), transparent 58%), color-mix(in srgb, var(--panel) 68%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 7px 18px rgba(3, 11, 18, .16); backdrop-filter: blur(14px); }
-.depth-control button { min-height: 44px; border: 0; border-left: 2px solid transparent; border-radius: 2px; background: transparent; color: var(--muted); cursor: pointer; text-align: left; text-transform: uppercase; padding: 8px; font: 600 7px var(--font-data); letter-spacing: .09em; }
-.depth-control button[aria-pressed="true"] { border-left-color: var(--state-line); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.depth-control { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(74px, 100%), 1fr)); gap: 3px; margin-bottom: 6px; }
+.depth-control button { min-height: 44px; min-width: 0; padding: 4px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--raised); font: 650 11px var(--font-data); cursor: pointer; }
+.depth-control button[aria-pressed="true"] { border-color: var(--state-line); background: color-mix(in srgb, var(--accent) 17%, var(--raised)); color: var(--text); }
+.plot-gesture-help { margin: 5px 0 9px; color: var(--muted); font-size: 12px; }
+.mobile-plot-menu small { display: block; font: 650 9px/1.1 var(--font-data); color: var(--muted); letter-spacing: .035em; }
 .sky-readout { position: absolute; z-index: 6; top: 107px; right: 20px; width: max-content; max-width: min(490px, calc(100% - 190px)); min-height: 44px; padding: 0; color: var(--text); }
 .sky-readout[data-expanded="true"] { z-index: 9; width: min(490px, calc(100% - 190px)); }
 .sky-readout-toggle { width: 100%; min-width: 132px; min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(145deg, rgba(255, 255, 255, .075), transparent 58%), color-mix(in srgb, var(--panel) 68%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 7px 18px rgba(3, 11, 18, .16); color: var(--text); cursor: pointer; text-align: left; }
@@ -1096,14 +1099,15 @@ details:not([open]) > .legend-items { display: none; }
   .mission-panel, .force-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 0; border-right: 0; }
   .mission-overview, .decision-workflow { display: block; }
   .tactical-panel { min-height: 0; }
-  .force-heading { position: sticky; top: 0; z-index: 4; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* The app bar already keeps the point total in view. Let this section
+     heading leave the scrollport with its content so it cannot cover the recap. */
+  .force-heading { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .roster { max-height: none; }
   .roster-row { min-height: 144px; }
   .plot-topline { left: 12px; right: 12px; gap: 7px; }
   .time-control { margin-left: auto; }
   .plot-data-readout { top: 68px; left: 12px; max-width: calc(100% - 24px); }
   .plot-data-readout[open] { width: min(330px, calc(100% - 24px)); }
-  .depth-control { top: 56px; left: 12px; width: 92px; }
   .environment-readout { top: 56px; right: 12px; max-width: calc(100% - 128px); }
   .environment-readout[open] { width: calc(100% - 128px); }
   .sky-readout { top: auto; right: 12px; bottom: 75px; max-width: calc(100% - 24px); }
@@ -1351,7 +1355,6 @@ details:not([open]) > .legend-items { display: none; }
 .logic-fields textarea,
 .comparison-lab textarea { font-size: 12px; }
 .time-control button { min-width: 44px; min-height: 40px; }
-.depth-control { width: 124px; }
 .sky-readout[data-expanded="true"] { min-height: 72px; }
 .sky-mini { height: 48px; }
 .result-card button { min-height: 40px; padding-left: 13px; padding-right: 13px; }
@@ -1661,9 +1664,7 @@ details:not([open]) > .legend-items { display: none; }
   }
   .plot-data-readout { left: var(--battlefield-safe-left); max-width: min(330px, var(--battlefield-content-width)); }
   .plot-data-readout[open] { width: min(330px, var(--battlefield-content-width)); }
-  .depth-control,
   .legend { left: var(--battlefield-safe-left); }
-  .depth-control,
   .sky-readout { top: 156px; }
   .sky-readout,
   .environment-readout { right: var(--battlefield-safe-right); }
@@ -1678,7 +1679,26 @@ details:not([open]) > .legend-items { display: none; }
   .legend { bottom: 8px; }
 }
 @media (min-width: 761px) and (max-width: 1023px) {
-  .workspace.phase-command .plot-data-readout,
+  /* Both command panels stay in use while the navigator is open. Fit its
+     controls between them and scroll longer content on short viewports. */
+  .workspace.phase-command .plot-data-readout {
+    left: calc(var(--battlefield-safe-left) - 8px);
+    max-width: min(300px, calc(var(--battlefield-content-width) + 16px));
+  }
+  .workspace.phase-command .plot-data-readout[open] {
+    width: min(300px, calc(var(--battlefield-content-width) + 16px));
+  }
+  .workspace.phase-command .plot-data-readout > summary { min-width: 0; }
+  .workspace.phase-command .plot-data-details {
+    max-height: calc(100dvh - 211px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px;
+  }
+  .workspace.phase-command .depth-control {
+    grid-template-columns: repeat(auto-fit, minmax(min(56px, 100%), 1fr));
+  }
+  .workspace.phase-command .plot-data-telemetry { flex-wrap: wrap; gap: 4px; }
   .workspace.phase-command .sky-readout,
   .workspace.phase-command .environment-readout { display: none; }
 }
@@ -1959,7 +1979,6 @@ button.decision-step-summary { cursor: pointer; }
   .counter { grid-template-columns: 44px 38px 44px; height: 44px; }
   .counter button { min-width: 44px; min-height: 44px; }
   .time-control button { min-height: 44px; }
-  .depth-control { width: 116px; }
   .environment-readout[open] { width: calc(100% - 144px); }
   .kriegsspiel-grid { grid-template-columns: 1fr; }
   .tactical-panel > .kriegsspiel-panel,
@@ -2013,13 +2032,14 @@ button.decision-step-summary { cursor: pointer; }
   .game-shell { grid-template-rows: auto auto minmax(0, 1fr); }
 
   .plot-topline { top: 8px; }
-  .battlefield-canvas { --hud-cell: calc(25% - 9px); }
+  .battlefield-canvas { --hud-cell: calc(25vw - 9px); }
 
   .mobile-plot-menu {
     display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
     top: 12px;
     left: 12px;
   }
@@ -2027,8 +2047,6 @@ button.decision-step-summary { cursor: pointer; }
   .battlefield-canvas[data-plot-menu="closed"] > :is(.plot-data-readout, .legend, .sky-readout, .environment-readout) {
     display: none;
   }
-  .battlefield-focus-ship { top: auto; right: 12px; bottom: 72px; left: auto; }
-  .battlefield-canvas[data-plot-menu="open"]:not([data-hud-open="none"]) .battlefield-focus-ship { display: none; }
 
   /* Every collapsed HUD control is a discrete translucent surface. The
      plot-topline remains a paintless positioning row; only this occupied
@@ -2054,35 +2072,11 @@ button.decision-step-summary { cursor: pointer; }
   .battlefield-canvas .sky-readout { left: calc(25% + 6px); }
   .battlefield-canvas .environment-readout { left: calc(50% + 2px); }
   .battlefield-canvas .legend { left: auto; right: 12px; padding: 0; }
-  /* Keep navigation on an edge instead of stacking five controls over the
-     mobile sky. This preserves the same labelled 44px targets while leaving
-     the central viewing corridor clear. */
-  .battlefield-canvas .depth-control {
-    top: auto;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    width: auto;
-    grid-template-columns: repeat(5, minmax(max-content, 1fr));
-  }
-  .battlefield-canvas .depth-control button {
-    min-width: 0;
-    padding: 4px 3px;
-    white-space: nowrap;
-    letter-spacing: .045em;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    text-align: center;
-  }
-  .battlefield-canvas .depth-control button[aria-pressed="true"] {
-    border-left-color: transparent;
-    border-bottom-color: var(--state-line);
-  }
   .battlefield-canvas .plot-data-readout summary,
   .battlefield-canvas .environment-readout summary,
   .battlefield-canvas .legend summary,
   .battlefield-canvas .sky-readout-toggle {
-    width: 100%;
+    width: var(--hud-cell);
     min-width: 0;
     min-height: 44px;
     gap: 3px;
@@ -2174,16 +2168,12 @@ button.decision-step-summary { cursor: pointer; }
   .battlefield-canvas .legend-items { gap: 4px 7px; padding: 5px 7px; }
   .battlefield-canvas .legend-items span { gap: 3px; font-size: 8px; line-height: 1.2; }
   .battlefield-canvas .legend-items small { font-size: 7px; line-height: 1.2; }
-  .battlefield-canvas[data-plot-menu="open"]:not([data-hud-open="none"]) .depth-control {
-    visibility: hidden;
-    pointer-events: none;
-  }
+
   .battlefield-canvas:not([data-hud-open="none"]) > .plot-data-readout:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .environment-readout:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .legend:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .sky-readout[data-expanded="false"] {
-    visibility: hidden;
-    pointer-events: none;
+    display: none;
   }
   .sky-readout .sky-mini { display: none; }
 }
@@ -2326,7 +2316,6 @@ button.decision-step-summary { cursor: pointer; }
   .plot-data-details,
   .plot-data-telemetry,
   .plot-data-telemetry > div,
-  .depth-control,
   .sky-readout,
   .sky-readout-toggle,
   .sky-readout-details,
@@ -2419,7 +2408,6 @@ button.decision-step-summary { cursor: pointer; }
 /* Celestial recap and view navigation are occupied HUD surfaces, not
    positioning wrappers. Their geometry may remain specialized, but their
    optical material comes from the same final declaration as the mission pane. */
-.battlefield-canvas .depth-control,
 .battlefield-canvas > .sky-readout[data-expanded] > .sky-readout-toggle,
 .battlefield-canvas > .sky-readout[data-expanded] > .sky-readout-details {
   background-clip: border-box;
@@ -2437,7 +2425,7 @@ button.decision-step-summary { cursor: pointer; }
 .app :is(
   .topbar, .mission-panel, .force-panel,
   .mobile-gamebar, .mobile-disclosure > div,
-  .time-control, .depth-control, .mobile-plot-menu, .battlefield-focus-ship, .plot-data-readout > summary, .legend > summary,
+  .time-control, .mobile-plot-menu, .plot-data-readout > summary, .legend > summary,
   .sky-readout-toggle, .environment-readout > summary, .plot-data-details,
   .legend-items, .sky-readout-details, .environment-readout-details,
   .save-indicator, .global-tools-menu > nav,
@@ -2693,7 +2681,7 @@ button.decision-step-summary { cursor: pointer; }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .topbar, .mission-panel, .force-panel,
-  .mobile-gamebar, .mobile-disclosure > div, .time-control, .depth-control, .mobile-plot-menu, .battlefield-focus-ship,
+  .mobile-gamebar, .mobile-disclosure > div, .time-control, .mobile-plot-menu,
   .plot-data-readout > summary, .legend > summary, .sky-readout-toggle,
   .environment-readout > summary, .plot-data-details, .legend-items,
   .sky-readout-details, .environment-readout-details, .save-indicator,
@@ -2716,9 +2704,7 @@ button.decision-step-summary { cursor: pointer; }
   .mission-panel,
   .force-panel,
   .time-control,
-  .depth-control,
   .mobile-plot-menu,
-  .battlefield-focus-ship,
   .plot-data-readout > summary,
   .plot-data-details,
   .legend > summary,

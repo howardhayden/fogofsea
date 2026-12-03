@@ -1,3 +1,4 @@
+import { selectPlotLayer } from "./helpers/plot";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openSession(page: Page) {
@@ -13,13 +14,6 @@ async function completeSurfaceStrategy(page: Page) {
   await page.locator("#strategic-partner-theory").selectOption("clausewitz");
   await page.locator("#strategic-guardrail").selectOption("escalation");
   await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
-}
-
-async function selectPlotLayer(page: Page, layer: "sky" | "air" | "surface" | "subsurface") {
-  await page.locator(".depth-control").getByRole("button", { name: layer, exact: true }).click();
-  const plot = page.locator(`.battlefield-canvas.layer-${layer}`);
-  await expect(plot).toBeVisible();
-  return plot;
 }
 
 async function expectNoContacts(page: Page, layer: "sky" | "air" | "surface" | "subsurface", domain: "air" | "surface" | "subsurface") {

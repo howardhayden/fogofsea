@@ -1,3 +1,4 @@
+import { selectPlotLayer } from "./helpers/plot";
 import { writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { captureStarfieldPixels, measureStarfieldContrast } from "./starfieldPixels";
@@ -50,7 +51,7 @@ test("every generated Stars canopy stays visibly dense in daylight, night, rain 
     }
     const plot = page.locator(".battlefield-canvas");
     await expect(plot).toHaveCount(1, { timeout: 15_000 });
-    await page.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
+    await selectPlotLayer(page, "stars");
     await expect(plot).toHaveAttribute("data-rendered-layer", "stars", { timeout: 15_000 });
     if (fixture.precipitation !== "none") {
       await expect(page.locator("#battlefield-state-note")).toContainText(new RegExp(`Weather: [^.]* ${fixture.precipitation}\\.`));

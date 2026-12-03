@@ -16,6 +16,7 @@ type SavedView = { pose: OrbitPose; roster: string; manual: boolean; shipKey?: s
 export type PlotViewMemory = {
   views: Partial<Record<ViewLayer, SavedView>>;
   last?: { layer: ViewLayer; pose: OrbitPose };
+  wheelBurst?: { time: number; distance: number; stepped: boolean };
 };
 type Telemetry = ReturnType<typeof viewTelemetryFromDirection> & { distance: number };
 
@@ -49,6 +50,69 @@ export function shipFocusPose(unit: FormationUnit, position: readonly [number, n
   return { target, offset: new THREE.Spherical(distance, polarAngle, heading + 0.54) };
 }
 
+/** Layer gestures belong to the scene, never to the overlaid controls or the page. */
+function bindLayerGestures(
+  container: HTMLElement, controls: OrbitControls, memory: PlotViewMemory, step: (direction: -1 | 1) => void,
+) {
+  const onScene = (target: EventTarget | null) => target instanceof Node && !!controls.domElement?.contains(target);
+  function wheel(event: WheelEvent) {
+    if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || !onScene(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation(); // OrbitControls' ordinary wheel handler zooms the camera.
+    const last = memory.wheelBurst;
+    const burst = last && event.timeStamp - last.time < 210 ? last : { time: event.timeStamp, distance: 0, stepped: false };
+    const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
+    burst.distance += delta * scale;
+    burst.time = event.timeStamp;
+    memory.wheelBurst = burst;
+    if (!burst.stepped && Math.abs(burst.distance) >= 44) {
+      burst.stepped = true;
+      step(burst.distance < 0 ? -1 : 1);
+    }
+  }
+
+  // A pinch or a twist changes the spacing vector; a layer swipe translates
+  // both contacts together. Commit on release, once for the entire gesture.
+  let fingers: { start: Touch; last: Touch }[] = [];
+  function touchStart(event: TouchEvent) {
+    const touches = Array.from(event.touches);
+    fingers = touches.length === 2 && touches.every(touch => onScene(touch.target))
+      ? touches.map(touch => ({ start: touch, last: touch })) : [];
+  }
+  function touchUpdate(event: TouchEvent) {
+    if (fingers.length !== 2) return;
+    for (const touch of Array.from(event.changedTouches)) {
+      const finger = fingers.find(({ start }) => start.identifier === touch.identifier);
+      if (finger) finger.last = touch;
+    }
+    const [a, b] = fingers;
+    const dx = a.last.clientX - a.start.clientX;
+    const dy = a.last.clientY - a.start.clientY;
+    const dx2 = b.last.clientX - b.start.clientX;
+    const dy2 = b.last.clientY - b.start.clientY;
+    const span = Math.hypot(a.start.clientX - b.start.clientX, a.start.clientY - b.start.clientY);
+    if (Math.hypot(dx - dx2, dy - dy2) > Math.max(18, span * 0.2)) { fingers = []; return; }
+    if (event.touches.length) return;
+    fingers = [];
+    if (dy * dy2 > 0 && Math.min(Math.abs(dy), Math.abs(dy2)) >= 54
+      && Math.abs(dx) < Math.abs(dy) * 0.58 && Math.abs(dx2) < Math.abs(dy2) * 0.58) step(dy < 0 ? -1 : 1);
+  }
+  function touchCancel() { fingers = []; }
+  container.addEventListener("wheel", wheel, { capture: true, passive: false });
+  container.addEventListener("touchstart", touchStart, { passive: true });
+  container.addEventListener("touchmove", touchUpdate, { passive: true });
+  container.addEventListener("touchend", touchUpdate, { passive: true });
+  container.addEventListener("touchcancel", touchCancel);
+  return () => {
+    container.removeEventListener("wheel", wheel, true);
+    container.removeEventListener("touchstart", touchStart);
+    container.removeEventListener("touchmove", touchUpdate);
+    container.removeEventListener("touchend", touchUpdate);
+    container.removeEventListener("touchcancel", touchCancel);
+  };
+}
+
 export function createPlotNavigation(options: {
   container: HTMLElement;
   framingArea: HTMLElement;
@@ -61,6 +125,7 @@ export function createPlotNavigation(options: {
   reduced: boolean;
   onTelemetry: (value: Telemetry) => void;
   onKey: (value: string) => void;
+  onLayerStep: (direction: -1 | 1) => void;
   onStillFrame: () => void;
 }) {
   const { container, framingArea, fallback, camera, layer, motion, memory, reduced } = options;
@@ -224,7 +289,54 @@ export function createPlotNavigation(options: {
     options.onStillFrame();
     requestFrame();
   }
+  function focus() {
+    if (!ship || !initialized) return;
+    manual = true;
+    move(focusPose(ship), true);
+    options.onKey(`Focused on ${ship.type.replaceAll("-", " ")}.`);
+  }
+
+  // Observe input on the scene only. A drag, pinch, wildlife greeting or HUD
+  // interaction cancels the pair; every ordinary orbit/zoom stays available.
+  let press: PointerEvent | null = null;
+  let previousTap: PointerEvent | null = null;
+  function cancelTap() {
+    press = null;
+    previousTap = null;
+  }
+  function pointerDown(event: PointerEvent) {
+    const target = event.target;
+    if (!ship || !event.isPrimary || event.button !== 0 || !(target instanceof Element)
+      || !controls.domElement?.contains(target) || target.closest(".wildlife-creature")) {
+      cancelTap();
+      return;
+    }
+    press = event;
+  }
+  function pointerMove(event: PointerEvent) {
+    if (press?.pointerId === event.pointerId && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 7) cancelTap();
+  }
+  function pointerUp(event: PointerEvent) {
+    if (!press || press.pointerId !== event.pointerId) return;
+    const travel = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY);
+    if (event.defaultPrevented || event.timeStamp - press.timeStamp > 400 || travel > 7) {
+      cancelTap();
+      return;
+    }
+    press = null;
+    if (previousTap && previousTap.pointerType === event.pointerType && event.timeStamp - previousTap.timeStamp <= 350
+      && Math.hypot(previousTap.clientX - event.clientX, previousTap.clientY - event.clientY) <= 22) {
+      previousTap = null;
+      focus();
+    } else previousTap = event;
+  }
   function keyDown(event: KeyboardEvent) {
+    if (event.target !== container || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (ship && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      if (!event.repeat) focus();
+      return;
+    }
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "_"].includes(event.key)) return;
     event.preventDefault();
     interrupt();
@@ -245,6 +357,11 @@ export function createPlotNavigation(options: {
   controls.addEventListener("start", interrupt);
   controls.addEventListener("change", onChange);
   container.addEventListener("keydown", keyDown);
+  container.addEventListener("pointerdown", pointerDown);
+  container.addEventListener("pointermove", pointerMove);
+  container.addEventListener("pointerup", pointerUp);
+  container.addEventListener("pointercancel", cancelTap);
+  const unbindLayerGestures = bindLayerGestures(container, controls, memory, options.onLayerStep);
   resize();
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -256,12 +373,7 @@ export function createPlotNavigation(options: {
       controls.connect(element);
       report();
     },
-    focus() {
-      if (!ship || !initialized) return;
-      manual = true;
-      move(focusPose(ship), true);
-      options.onKey(`Focused on ${ship.type.replaceAll("-", " ")}.`);
-    },
+    focus,
     dispose() {
       if (initialized) {
         const current = orbitPose(camera.position, controls.target);
@@ -270,7 +382,12 @@ export function createPlotNavigation(options: {
       }
       cancelAnimationFrame(frame);
       observer.disconnect();
+      unbindLayerGestures();
       container.removeEventListener("keydown", keyDown);
+      container.removeEventListener("pointerdown", pointerDown);
+      container.removeEventListener("pointermove", pointerMove);
+      container.removeEventListener("pointerup", pointerUp);
+      container.removeEventListener("pointercancel", cancelTap);
       controls.removeEventListener("change", onChange);
       controls.removeEventListener("start", interrupt);
       controls.dispose();

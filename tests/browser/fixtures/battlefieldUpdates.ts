@@ -113,6 +113,10 @@ export async function probeBattlefieldUpdates() {
     // Verify that both signature totals eventually reach the actual visible
     // sky description, as well as the final eight formation instances.
     props = { ...props, time: "night" };
+    const menu = plot.querySelector<HTMLButtonElement>(".mobile-plot-menu")!;
+    if (menu.getClientRects().length) flushSync(() => menu.click());
+    const bearing = plot.querySelector<HTMLElement>(".plot-data-readout > summary")!;
+    flushSync(() => bearing.click());
     const stars = Array.from(plot.querySelectorAll<HTMLButtonElement>(".depth-control button"))
       .find((button) => button.textContent === "stars")!;
     flushSync(() => { root.render(createElement(Battlefield, props)); stars.click(); });

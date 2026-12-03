@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPlotData, selectPlotLayer } from "./helpers/plot";
+
+test.use({ hasTouch: true });
 
 async function workspace(page: Page, view: string) {
   if ((page.viewportSize()?.width ?? 1000) > 760) return;
@@ -8,6 +11,7 @@ async function workspace(page: Page, view: string) {
 
 for (const renderer of ["webgl", "fallback"] as const) {
   test(`first hull framing, manual orbit and refocus survive view changes in ${renderer}`, async ({ page }) => {
+    test.setTimeout(60000);
     if (renderer === "fallback") {
       await page.addInitScript(() => {
         const original = HTMLCanvasElement.prototype.getContext;
@@ -33,12 +37,11 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await expect(readout).toContainText("ELEVATION -19°");
     const framed = await readout.textContent();
     if (renderer === "fallback") {
-      const offset = await plot.evaluate(root => {
+      await expect.poll(() => plot.evaluate(root => {
         const ship = root.querySelector(".fallback-ship")!.getBoundingClientRect();
         const safe = root.querySelector(".plot-framing-area")!.getBoundingClientRect();
         return Math.abs(ship.x + ship.width / 2 - safe.x - safe.width / 2);
-      });
-      expect(offset).toBeLessThan(3);
+      })).toBeLessThan(3);
     }
     await plot.press("ArrowRight");
     const manual = await readout.textContent();
@@ -48,15 +51,66 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await workspace(page, "VISUALIZATION");
     await expect(plot.locator(".fallback-ship")).toHaveCount(2);
     const layers = plot.getByRole("group", { name: "Tactical plot view" });
-    await layers.getByRole("button", { name: "sky", exact: true }).click();
-    await layers.getByRole("button", { name: "surface", exact: true }).click();
+    await expect(layers).toBeHidden();
+    await selectPlotLayer(page, "sky");
+    await selectPlotLayer(page, "surface");
     await expect(readout).toHaveText(manual!);
+    await openPlotData(page);
     await plot.getByRole("button", { name: "Focus ship" }).click();
     await expect(readout).toHaveText(framed!);
+    await expect(layers).toBeHidden();
+    await expect(plot).toBeFocused();
+    await plot.press("ArrowRight");
+    await plot.press("f");
+    await expect(readout).toHaveText(framed!);
+
+    // Send native input over clear water on the unobstructed part of the scene.
+    const point = await plot.evaluate(root => {
+      const frame = root.querySelector(".plot-framing-area")!.getBoundingClientRect();
+      const rect = root.getBoundingClientRect();
+      return { x: frame.left + frame.width * 0.48, y: rect.top + rect.height * 0.58 };
+    });
+    await plot.press("ArrowRight");
+    await page.mouse.dblclick(point.x, point.y);
+    await expect(readout).toHaveText(framed!);
+    await plot.press("ArrowRight");
+    const cdp = await page.context().newCDPSession(page);
+    // Software rendering can delay successive automation commands. Preserve the
+    // device timestamps of two quick taps while dispatching real browser input.
+    const startTime = Date.now() / 1000;
+    for (const delay of [0, 0.15]) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 1 }], timestamp: startTime + delay });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: startTime + delay + 0.04 });
+    }
+    await expect(readout).toHaveText(framed!);
+
+    await page.mouse.move(point.x, point.y);
+    await page.keyboard.down("Shift");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Shift");
+    await expect(plot).toHaveClass(/layer-air/);
+    const contacts = (span: number, dy: number) => [
+      { id: 1, x: point.x - span, y: point.y + dy },
+      { id: 2, x: point.x + span, y: point.y + dy },
+    ];
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: ReturnType<typeof contacts>) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    await touch("touchStart", contacts(24, 0));
+    await touch("touchMove", contacts(58, 60));
+    await touch("touchEnd", []);
+    await expect(plot).toHaveClass(/layer-air/); // A pinch keeps the current layer.
+    await touch("touchStart", contacts(24, 0));
+    await touch("touchMove", contacts(24, 36));
+    await touch("touchMove", contacts(24, 74));
+    await touch("touchEnd", []);
+    await expect(plot).toHaveClass(/layer-surface/);
+    await expect(layers).toBeHidden();
+    await cdp.detach();
 
     if (renderer === "fallback") {
       // Advance display time explicitly so a slow or backgrounded runner cannot
       // skip from the first camera frame straight to its final destination.
+      await openPlotData(page);
       await page.clock.install({ time: new Date("2029-08-17T12:00:00Z") });
       await page.clock.pauseAt(new Date("2029-08-17T12:00:02Z"));
       await page.emulateMedia({ reducedMotion: "no-preference" });

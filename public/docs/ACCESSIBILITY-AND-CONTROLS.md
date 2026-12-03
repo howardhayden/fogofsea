@@ -23,12 +23,9 @@ position or precise pointer input.
 
 ## Tactical plot
 
-- Choose a layer in the plot, or focus the plot and use **Page Up** and
-  **Page Down**. Drag or use the arrow keys to look around the current layer.
-- When you add your first surface ship, the camera frames it in the open part
-  of the plot. Choose **Focus ship** to find it again after looking around.
-- On a phone, open **Plot** for the bearing, sky information, and contact key.
-  The time-of-day and layer buttons stay within direct reach.
+- Hold **Shift** and scroll over the scene, swipe vertically with two fingers, or focus the plot and press **Page Up / Page Down** to change layers. Scroll or pinch to zoom. Drag with one finger or use the arrow keys to look around.
+- The current layer appears on **Plot**. Open it to pick **Stars**, **Sky**, **Air**, **Surface**, or **Subsurface** directly. On a phone, open **Plot** and choose **View**.
+- Adding your first surface ship frames it in the open part of the plot. Double-click or double-tap the water, press **F** on the focused plot, or choose **Focus ship** in the plot data to frame it again.
 
 ## Motion and sound
 

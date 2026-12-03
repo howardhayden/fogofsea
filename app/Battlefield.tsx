@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { fitWakeToWater, updateOceanSurface } from "./maritimeArt";
 import { createPlotCamera, createPlotNavigation, type PlotViewMemory } from "./plotNavigation";
@@ -209,6 +209,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     lowSignatureFleet: displayedLowSignatureFleet, lowSignatureAircraft: displayedLowSignatureAircraft,
   } = useDebouncedVisualRoster({ fleet, airWing, lowSignatureFleet, lowSignatureAircraft });
   const formationPlan = useMemo(() => createFormationPlan(displayedFleet, displayedAirWing), [displayedFleet, displayedAirWing]);
+  const canFocusShip = formationPlan.some(unit => unit.domain !== "air" && unit.domain === viewLayer);
   const fallbackFleet = formationPlan.filter((unit) => unit.domain !== "air" && viewLayer !== "stars" && (viewLayer !== "subsurface" || unit.domain === "subsurface"));
   const fallbackAircraft = formationPlan.filter((unit) => unit.domain === "air" && viewLayer !== "subsurface" && viewLayer !== "stars");
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
@@ -370,6 +371,16 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     setHudDisclosureState({ identity: hudDisclosureIdentity, disclosure: null });
   };
 
+  const chooseLayer = useCallback((next: ViewLayer) => {
+    setPlotMenuOpen(false);
+    setHudDisclosureState({ identity: "", disclosure: null });
+    host.current?.focus({ preventScroll: true });
+    if (next === viewLayer) return;
+    setViewLayer(next);
+    const count = contactsForView(contactPlan, next).length;
+    setKeyboardTelemetry(`View layer changed to ${next}. ${describeContactState(contactDomainForView(next), count)}`);
+  }, [viewLayer, contactPlan, setPlotMenuOpen, setHudDisclosureState, setViewLayer, setKeyboardTelemetry]);
+
   useEffect(() => {
     if (!visualActive) return;
     if (!host.current || !celestial || !activeBody || !celestialProminence) return;
@@ -399,6 +410,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     let renderReducedFrame = () => {};
     const navigation = createPlotNavigation({ container, framingArea: framingArea.current, fallback, camera,
       layer: viewLayer, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
+      onLayerStep: direction => chooseLayer(nextViewLayer(viewLayer, direction)),
       elapsed: () => presentationElapsed.current, onStillFrame: () => renderReducedFrame(), onKey: setKeyboardTelemetry,
       onTelemetry: (next) => setViewTelemetry((current) => current.heading === next.heading
         && current.elevation === next.elevation && current.distance === next.distance ? current : next),
@@ -626,7 +638,10 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       if (event.pointerId !== pointerStart.id || Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 7) return;
       pointerStart.id = -1;
       const animal = pickWildlife(event.clientX, event.clientY);
-      if (animal) announceWildlifeReaction(animal);
+      if (animal) {
+        event.preventDefault();
+        announceWildlifeReaction(animal);
+      }
     };
     const onWildlifePointerMove = (event: PointerEvent) => {
       if (event.buttons) return;
@@ -841,7 +856,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       });
       renderer.renderLists.dispose();
     };
-  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewLayer, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive]);
+  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewLayer, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive, chooseLayer]);
 
   useEffect(() => () => {
     const renderer = rendererRef.current;
@@ -870,13 +885,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   const onLayerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "PageUp" && event.key !== "PageDown") return;
     event.preventDefault();
-    const nextLayer = nextViewLayer(viewLayer, event.key === "PageUp" ? -1 : 1);
-    setViewLayer(nextLayer);
-    if (nextLayer !== viewLayer) {
-      const nextDomain = contactDomainForView(nextLayer);
-      const nextContactCount = contactsForView(contactPlan, nextLayer).length;
-      setKeyboardTelemetry(`View layer changed to ${nextLayer}. ${describeContactState(nextDomain, nextContactCount)}`);
-    }
+    chooseLayer(nextViewLayer(viewLayer, event.key === "PageUp" ? -1 : 1));
   };
 
   const celestialOpticalAppearance = viewLayer === "subsurface"
@@ -982,7 +991,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       tabIndex={0}
       aria-label="Interactive three-dimensional tactical plot"
       aria-describedby={`battlefield-state-note sky-model-note environment-visual-note weather-visual-note contact-visual-note wave-visual-note${visibleWildlife.length ? " wildlife-visual-note" : ""}${starfieldPlan.stars.length > 0 || starfieldPlan.nebulae.length > 0 ? " starfield-visual-note" : ""}${auroraVisibleInLayer ? " aurora-visual-note" : ""}${viewLayer === "subsurface" ? " subsurface-optics-note" : ""}`}
-      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - PageUp PageDown"
+      aria-keyshortcuts={`ArrowLeft ArrowRight ArrowUp ArrowDown + - PageUp PageDown${canFocusShip ? " F" : ""}`}
       onKeyDown={onLayerKeyDown}
     >
       <div ref={framingArea} className="plot-framing-area" aria-hidden="true" style={{ position: "absolute", left: "var(--battlefield-safe-left, 0px)", right: "var(--battlefield-safe-right, 0px)", height: 0, pointerEvents: "none" }} />
@@ -1095,33 +1104,30 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
         </div>}
       </div>
 
-      {formationPlan.some(unit => unit.domain !== "air" && unit.domain === viewLayer) && (
-        <button className="battlefield-focus-ship" type="button" onClick={() => focusShip.current?.()}>Focus ship</button>
-      )}
-      <div className="depth-control" role="group" aria-label="Tactical plot view">
-        {VIEW_LAYERS.map((layer) => (
-          <button key={layer} type="button" aria-pressed={viewLayer === layer} onClick={() => setViewLayer(layer)}>{layer}</button>
-        ))}
-      </div>
-
       <button
         ref={plotMenuButton}
+        aria-label="Plot"
+        aria-description={`Current layer: ${viewLayer}`}
         type="button"
         className="mobile-plot-menu"
         aria-expanded={plotMenuOpen}
         aria-controls={["plot-bearing", "plot-contact-key", "plot-celestial", ...(viewLayer === "stars" || viewLayer === "subsurface" ? ["plot-environment"] : [])].join(" ")}
         onClick={() => plotMenuOpen ? closePlotMenu() : setPlotMenuOpen(true)}
       >
-        Plot <span aria-hidden="true">{plotMenuOpen ? "−" : "+"}</span>
+        <small>{viewLayer}</small>Plot
       </button>
       <details
         id="plot-bearing"
         className="plot-data-readout"
         open={openHudDisclosure === "plot"}
       >
-        <summary id="tactical-heading" onClick={(event) => { event.preventDefault(); toggleHudDisclosure("plot", openHudDisclosure !== "plot"); }}><span className="hud-label-long">PLOT DATA</span><span className="hud-label-short">BEARING</span><b aria-hidden="true" /></summary>
+        <summary id="tactical-heading" onClick={(event) => { event.preventDefault(); toggleHudDisclosure("plot", openHudDisclosure !== "plot"); }}><span className="hud-label-long">{viewLayer.toUpperCase()} · PLOT</span><span className="hud-label-short">VIEW</span><b aria-hidden="true" /></summary>
         <div className="plot-data-details">
           <strong>SIMULATION GRID N-04</strong>
+          <div className="depth-control" role="group" aria-label="Tactical plot view">
+            {VIEW_LAYERS.map(layer => <button key={layer} type="button" aria-pressed={viewLayer === layer} onClick={() => chooseLayer(layer)}>{layer}</button>)}
+          </div>
+          <p className="plot-gesture-help">Change layers with Shift + scroll, a two-finger swipe up or down, or Page Up / Down.</p>
           <div className="plot-data-telemetry">
             <i aria-hidden="true"><b style={{ transform: `rotate(${viewTelemetry.heading}deg)` }} /></i>
             <div>
@@ -1130,6 +1136,11 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
               <small>ELEVATION {viewTelemetry.elevation >= 0 ? "+" : ""}{viewTelemetry.elevation}° · RANGE {viewTelemetry.distance.toFixed(1)}</small>
             </div>
           </div>
+          {canFocusShip && <button className="plot-focus-action" type="button" onClick={() => {
+            closePlotMenu();
+            host.current?.focus({ preventScroll: true });
+            focusShip.current?.();
+          }}>Focus ship <kbd aria-hidden="true">F</kbd></button>}
         </div>
       </details>
 
@@ -1191,7 +1202,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       <span id="battlefield-state-note" className="visually-hidden">
         {`Viewing ${viewLayer}. Heading ${viewTelemetry.heading} degrees ${viewTelemetry.direction}; elevation ${viewTelemetry.elevation} degrees. ${region}, ${climate}, ${season}, ${time}. Weather: ${storming ? "storming with " : ""}${precipitation === "none" ? cloudCoverPhrase(clouds) : `${atmospherePlan.precipitation.presentation} ${precipitation}`}. Wind travels toward ${windHeading} degrees at ${windSpeed} knots; current travels toward ${currentHeading} degrees at ${currentSpeed} knots; resulting waves travel toward ${wavePlan.travelHeading} degrees.${atmospherePlan.stormLight.visible ? " Static low-poly lightning geometry remains visible with localized, eased, non-flashing cloud-interior light." : ""}${time === "day" ? "" : " Visible selected vessels, submarines, aircraft, and creatures retain crisp native-color silhouettes; supported WebGL rendering spreads their own colors softly into nearby darkness. Decorative modulation is disabled with reduced motion."}${auroraVisibleInLayer ? " Aurora is visible and described separately." : ""}${viewLayer === "stars" ? ` Sky conditions: ${skyVisibility.clarity}. The complete crystalline canopy remains present in every Stars view.` : ""}${viewLayer === "subsurface" ? ` ${lifeProfile.solitaryCount} vague solitary environmental forms and ${lifeProfile.schoolCount} small schooling forms appear at ${lifeProfile.depthLabel}.` : ""}`}
       </span>
-      <span id="environment-visual-note" className="visually-hidden">View layers change only through the labelled buttons or Page Up and Page Down keys. Dragging and arrow keys rotate the current view without changing layers.</span>
+      <span id="environment-visual-note" className="visually-hidden">Change layers with Shift and scroll, a vertical two-finger swipe, Page Up and Page Down, or the labelled options in Plot. Drag or use arrow keys on the plot to rotate the current view.{canFocusShip && " Double-click or double-tap the water, or press F on the plot, to frame your ship."}</span>
       <span id="weather-visual-note" className="visually-hidden">{atmospherePlan.description} {time === "day" ? "Dream emission is inactive in daylight." : "Visible vessels, submarines, aircraft, and creatures keep their native faceted cores. Supported WebGL rendering adds shape-derived, short-range colored light with depth and fog attenuation; reduced motion holds the light steady. The non-WebGL fallback preserves readable cores without decorative halos."}</span>
       <span id="contact-visual-note" className="visually-hidden">{contactDescription}</span>
       <span id="wave-visual-note" className="visually-hidden">{wavePlan.description}</span>

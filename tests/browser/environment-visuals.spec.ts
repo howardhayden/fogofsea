@@ -1,3 +1,4 @@
+import { openPlotMenu, selectPlotLayer } from "./helpers/plot";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function openSession(page: Page) {
@@ -211,7 +212,7 @@ test("surface waves expose a bounded screen-reader model and animate only when m
 test("subsurface cosmos never bypasses the active celestial sightline", async ({ page }) => {
   await openSession(page);
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  await page.locator(".depth-control").getByRole("button", { name: "subsurface", exact: true }).click();
+  await selectPlotLayer(page, "subsurface");
   const plot = page.locator(".battlefield-canvas.layer-subsurface");
   await expect(plot).toHaveAttribute("data-rendered-layer", "subsurface");
   const state = await plot.evaluate((element) => ({
@@ -240,8 +241,7 @@ test("subsurface cosmos never bypasses the active celestial sightline", async ({
     expect(state.nebulae).toBe(0);
     await expect(page.locator("#subsurface-optics-note")).toContainText(/no sun, moon, star, or nebula is visible underwater/i);
   }
-  const plotMenu = plot.getByRole("button", { name: "Plot", exact: true });
-  if (await plotMenu.isVisible()) await plotMenu.click();
+  await openPlotMenu(page);
   await plot.locator(".sky-readout-toggle").click();
   await expect(plot.locator("#sky-readout-details")).toContainText(state.bodyVisible ? "directly through the water surface—not as a reflection" : "does not pass the modeled water-and-weather sightline");
 });
@@ -274,8 +274,7 @@ test("reflection and aurora visual states have explicit nonvisual equivalents ac
   await expect(plot).toHaveAttribute("data-aurora-darkness", "0.00");
   await expect(plot.locator(".fallback-aurora")).toHaveCount(0);
   const reflection = await plot.getAttribute("data-celestial-reflection");
-  const plotMenu = plot.getByRole("button", { name: "Plot", exact: true });
-  if (await plotMenu.isVisible()) await plotMenu.click();
+  await openPlotMenu(page);
   await plot.locator(".sky-readout-toggle").click();
   if (reflection === "sun") {
     await expect(plot.locator("#sky-readout-details")).toContainText("broken facets on the water are its reflection");
@@ -447,13 +446,13 @@ test("regional wildlife is bounded environmental scenery and never a tactical co
     await expect(plot.locator(".wildlife-keyboard-greet")).toHaveCount(0);
   }
 
-  await plot.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
+  await selectPlotLayer(page, "stars");
   plot = page.locator(".battlefield-canvas.layer-stars");
   await expect(plot).toHaveAttribute("data-rendered-layer", "stars");
   await expect(plot).toHaveAttribute("data-wildlife-individuals", "0");
   await expect(plot.locator(".fallback-wildlife i")).toHaveCount(0);
 
-  await plot.locator(".depth-control").getByRole("button", { name: "subsurface", exact: true }).click();
+  await selectPlotLayer(page, "subsurface");
   plot = page.locator(".battlefield-canvas.layer-subsurface");
   await expect(plot).toHaveAttribute("data-rendered-layer", "subsurface");
   expect(await plot.locator(".fallback-wildlife .wildlife-air, .fallback-wildlife .wildlife-ice, .fallback-wildlife .wildlife-surface").count()).toBe(0);

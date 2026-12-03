@@ -1,3 +1,4 @@
+import { selectPlotLayer } from "./helpers/plot";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createStarfieldPlan, STARFIELD_LIMITS } from "../../app/starfield";
 import { matchNativeStarComponent, projectNativeStarFootprints } from "../helpers/starfield-native-footprint";
@@ -17,10 +18,7 @@ async function openSession(page: Page) {
 }
 
 async function openStars(page: Page) {
-  await page.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
-  const plot = page.locator(".battlefield-canvas.layer-stars");
-  await expect(plot).toBeVisible();
-  return plot;
+  return selectPlotLayer(page, "stars");
 }
 
 async function openVisualizationOnCompactView(page: Page) {
@@ -373,7 +371,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   });
 
   await page.getByRole("button", { name: "Switch to dark interface" }).click();
-  await page.locator(".depth-control").getByRole("button", { name: "sky", exact: true }).click();
+  await selectPlotLayer(page, "sky");
   const skyPlot = page.locator(".battlefield-canvas.layer-sky");
   await expect(skyPlot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
   const skyMetrics = await measureStarfieldPixels(page, skyPlot.locator(":scope > canvas"));
@@ -526,7 +524,7 @@ test("dawn and dusk always retain a visible brightest-star cohort", async ({ pag
   await openSession(page);
   await openVisualizationOnCompactView(page);
   const plot = page.locator(".battlefield-canvas");
-  await page.locator(".depth-control").getByRole("button", { name: "sky", exact: true }).click();
+  await selectPlotLayer(page, "sky");
 
   for (const [time, minimum] of [["dawn", 64], ["dusk", 96]] as const) {
     await page.locator(".time-control").getByRole("button", { name: time, exact: true }).click();
@@ -599,7 +597,7 @@ test("repeated view-layer changes reuse one canvas and one stable WebGL context"
 
   for (let cycle = 0; cycle < 4; cycle++) {
     for (const layer of ["stars", "sky", "air", "surface", "subsurface"]) {
-      await page.locator(".depth-control").getByRole("button", { name: layer, exact: true }).click();
+      await selectPlotLayer(page, layer);
       expect(await plot.count(), `cycle ${cycle + 1}, ${layer}; page errors: ${pageErrors.join(" | ")}`).toBe(1);
       await expect(plot, `cycle ${cycle + 1}, ${layer} layer`).toHaveClass(new RegExp(`layer-${layer}`));
       await expect(plot).toHaveAttribute("data-webgl", "ready", { timeout: 15_000 });

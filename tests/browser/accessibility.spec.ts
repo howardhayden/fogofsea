@@ -357,8 +357,7 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   const plot = page.locator(".battlefield-canvas");
   await expect(plot).toBeVisible();
   const starsView = plot.getByRole("button", { name: "stars", exact: true });
-  await starsView.focus();
-  await starsView.press("Space");
+  await expect(starsView).toBeHidden();
 
   const plotDisclosure = page.locator(".plot-data-readout");
   const plotTrigger = plotDisclosure.locator(":scope > summary");
@@ -374,6 +373,11 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   await expect(page.getByRole("group", { name: "Time of day" })).toBeVisible();
   await plotMenu.press("Enter");
   await expect(plotMenu).toHaveAttribute("aria-expanded", "true");
+
+  await plotTrigger.press("Enter");
+  await starsView.press("Space");
+  await expect(plot).toBeFocused();
+  if (await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.press("Enter");
 
   for (const trigger of [plotTrigger, skyTrigger, environmentTrigger, contactTrigger]) {
     await expect(trigger).toHaveAccessibleName(/\S+/);
@@ -431,7 +435,7 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   await expect(plotMenu).toBeFocused();
   await expect(plotMenu).toHaveAttribute("aria-expanded", "false");
   await expect(contactTrigger).toBeHidden();
-  await expect(page.locator(".depth-control")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Tactical plot view" })).toBeHidden();
   await expectSemanticDom(page, "compact tactical disclosures");
 });
 

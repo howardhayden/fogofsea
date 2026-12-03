@@ -26,7 +26,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 | @types/react | 19.2.14 | development | MIT | <https://www.npmjs.com/package/%40types%2Freact> |
 | @types/react-dom | 19.2.3 | development | MIT | <https://www.npmjs.com/package/%40types%2Freact-dom> |
 | @types/three | 0.179.0 | development | MIT | <https://www.npmjs.com/package/%40types%2Fthree> |
-| @typescript-eslint/parser | 8.66.0 | development | MIT | <https://www.npmjs.com/package/%40typescript-eslint%2Fparser> |
+| @typescript-eslint/parser | 8.74.0 | development | MIT | <https://www.npmjs.com/package/%40typescript-eslint%2Fparser> |
 | @vitejs/plugin-react | 5.2.0 | development | MIT | <https://www.npmjs.com/package/%40vitejs%2Fplugin-react> |
 | ajv | 6.15.0 | development | MIT | <https://www.npmjs.com/package/ajv> |
 | ajv | 8.20.0 | development | MIT | <https://www.npmjs.com/package/ajv> |
@@ -38,7 +38,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 | three | 0.179.1 | runtime | MIT | <https://www.npmjs.com/package/three> |
 | tsx | 4.23.5 | development | MIT | <https://www.npmjs.com/package/tsx> |
 | typescript | 5.9.3 | development | Apache-2.0 | <https://www.npmjs.com/package/typescript> |
-| vite | 7.3.6 | development | MIT | <https://www.npmjs.com/package/vite> |
+| vite | 7.3.8 | development | MIT | <https://www.npmjs.com/package/vite> |
 
 ## Complete locked inventory
 
@@ -66,7 +66,8 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 
 ### BlueOak-1.0.0
 
-- minimatch@10.2.6 — development
+- @isaacs/nonrecursive-glob-match@1.1.0 — development
+- minimatch@11.0.10 — development
 
 ### BSD-2-Clause
 
@@ -81,7 +82,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 
 - @webgpu/types@0.1.71 — development
 - esquery@1.7.0 — development
-- fast-uri@3.1.8 — development
+- fast-uri@3.1.9 — development
 - source-map-js@1.2.2 — development
 
 ### CC-BY-4.0
@@ -98,7 +99,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - minimatch@3.1.5 — development
 - picocolors@1.1.1 — development
 - semver@6.3.1 — development
-- semver@7.8.5 — development
+- semver@7.8.6 — development
 - which@2.0.2 — development
 - yallist@3.1.1 — development
 
@@ -198,13 +199,13 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - @types/stats.js@0.17.4 — development
 - @types/three@0.179.0 — development
 - @types/webxr@0.5.24 — development
-- @typescript-eslint/parser@8.66.0 — development
-- @typescript-eslint/project-service@8.66.0 — development
-- @typescript-eslint/scope-manager@8.66.0 — development
-- @typescript-eslint/tsconfig-utils@8.66.0 — development
-- @typescript-eslint/types@8.66.0 — development
-- @typescript-eslint/typescript-estree@8.66.0 — development
-- @typescript-eslint/visitor-keys@8.66.0 — development
+- @typescript-eslint/parser@8.74.0 — development
+- @typescript-eslint/project-service@8.74.0 — development
+- @typescript-eslint/scope-manager@8.74.0 — development
+- @typescript-eslint/tsconfig-utils@8.74.0 — development
+- @typescript-eslint/types@8.74.0 — development
+- @typescript-eslint/typescript-estree@8.74.0 — development
+- @typescript-eslint/visitor-keys@8.74.0 — development
 - @vitejs/plugin-react@5.2.0 — development
 - acorn@8.16.0 — development
 - acorn-jsx@5.3.2 — development
@@ -215,7 +216,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - balanced-match@1.0.2 — development
 - balanced-match@4.0.4 — development
 - brace-expansion@1.1.21 — development
-- brace-expansion@5.0.12 — development
+- brace-expansion@5.1.2 — development
 - browserslist@4.28.8 — development
 - callsites@3.1.0 — development
 - chalk@4.1.2 — development
@@ -223,7 +224,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - color-name@1.1.4 — development
 - concat-map@0.0.1 — development
 - convert-source-map@2.0.0 — development
-- cross-spawn@7.0.6 — development
+- cross-spawn@7.1.2 — development
 - csstype@3.2.3 — development
 - debug@4.4.3 — development
 - deep-is@0.1.4 — development
@@ -298,10 +299,10 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - type-check@0.4.0 — development
 - undici-types@6.21.0 — development
 - update-browserslist-db@1.3.1 — development
-- vite@7.3.6 — development
+- vite@7.3.8 — development
 - word-wrap@1.2.5 — development
 - yocto-queue@0.1.0 — development
-- zod@4.4.3 — development
+- zod@4.6.7 — development
 - zod-validation-error@4.0.2 — development
 
 ### OFL-1.1

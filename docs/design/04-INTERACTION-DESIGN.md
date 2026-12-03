@@ -126,7 +126,7 @@ The player may return to planning without penalty. Starting command creates the 
 
 ### 7.1 View controls
 
-Stars, Sky, Air, Surface, and Subsurface are explicit buttons. Pointer drag and arrow keys rotate within the current layer; they never change layers. Page Up/Page Down also move deliberately between layers.
+The closed Plot control names the current view. Shift-scroll, a vertical two-finger swipe, or Page Up and Page Down step through Stars, Sky, Air, Surface, and Subsurface. Plot data lists all five destinations. Drag or use the arrow keys to rotate within the current view.
 
 ### 7.2 Camera controls
 
