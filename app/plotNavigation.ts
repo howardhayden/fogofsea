@@ -73,42 +73,41 @@ function bindLayerGestures(
   }
 
   // A pinch or a twist changes the spacing vector; a layer swipe translates
-  // both contacts together. Commit on release, once for the entire gesture.
+  // both contacts together. Compare their endpoints after both fingers lift:
+  // a touchscreen can report one finger moving a frame ahead of its partner.
   let fingers: { start: Touch; last: Touch }[] = [];
   function touchStart(event: TouchEvent) {
     const touches = Array.from(event.touches);
     fingers = touches.length === 2 && touches.every(touch => onScene(touch.target))
       ? touches.map(touch => ({ start: touch, last: touch })) : [];
   }
-  function touchUpdate(event: TouchEvent) {
+  function touchEnd(event: TouchEvent) {
     if (fingers.length !== 2) return;
     for (const touch of Array.from(event.changedTouches)) {
       const finger = fingers.find(({ start }) => start.identifier === touch.identifier);
       if (finger) finger.last = touch;
     }
+    if (event.touches.length) return;
     const [a, b] = fingers;
+    fingers = [];
     const dx = a.last.clientX - a.start.clientX;
     const dy = a.last.clientY - a.start.clientY;
     const dx2 = b.last.clientX - b.start.clientX;
     const dy2 = b.last.clientY - b.start.clientY;
     const span = Math.hypot(a.start.clientX - b.start.clientX, a.start.clientY - b.start.clientY);
-    if (Math.hypot(dx - dx2, dy - dy2) > Math.max(18, span * 0.2)) { fingers = []; return; }
-    if (event.touches.length) return;
-    fingers = [];
+    if (Math.hypot(dx - dx2, dy - dy2) > Math.max(18, span * 0.2)) return;
     if (dy * dy2 > 0 && Math.min(Math.abs(dy), Math.abs(dy2)) >= 54
       && Math.abs(dx) < Math.abs(dy) * 0.58 && Math.abs(dx2) < Math.abs(dy2) * 0.58) step(dy < 0 ? -1 : 1);
   }
   function touchCancel() { fingers = []; }
   container.addEventListener("wheel", wheel, { capture: true, passive: false });
   container.addEventListener("touchstart", touchStart, { passive: true });
-  container.addEventListener("touchmove", touchUpdate, { passive: true });
-  container.addEventListener("touchend", touchUpdate, { passive: true });
+  container.addEventListener("touchend", touchEnd, { passive: true });
   container.addEventListener("touchcancel", touchCancel);
   return () => {
     container.removeEventListener("wheel", wheel, true);
     container.removeEventListener("touchstart", touchStart);
-    container.removeEventListener("touchmove", touchUpdate);
-    container.removeEventListener("touchend", touchUpdate);
+    container.removeEventListener("touchend", touchEnd);
     container.removeEventListener("touchcancel", touchCancel);
   };
 }
