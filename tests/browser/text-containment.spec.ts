@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { selectPlotLayer } from "./helpers/plot";
 
 type Rect = { top: number; right: number; bottom: number; left: number; width: number; height: number };
 
@@ -20,6 +21,7 @@ const responsiveViewports = [
 
 const representativeLifecycleCases = [
   { width: 320, height: 800, theme: "dark", label: "320x800" },
+  { width: 626, height: 765, theme: "light", label: "626x765" },
   { width: 640, height: 450, theme: "light", label: "200%-zoom-equivalent" },
   { width: 1024, height: 545, theme: "dark", label: "1024x545" },
 ] as const;
@@ -221,9 +223,37 @@ async function auditVisibleText(page: Page, scopeSelector = ".game-shell") {
       }
     }
 
+    // A line can fit its own box yet still be covered by another panel or a
+    // floating title. Probe the rendered hit target after ancestor clipping.
+    const obscured: string[] = [];
+    const panels = ".mission-panel, .force-panel, .kriegsspiel-panel, .command-intelligence-panel, .result-card";
+    const modal = document.querySelector<HTMLElement>('[aria-modal="true"]');
+    const checkTargets = scope.querySelectorAll<HTMLElement>("h1, h2, h3, h4, button, summary, input, select, textarea");
+    for (const item of checkTargets) {
+      if (!item.closest(panels) || item.closest("[inert], [aria-hidden='true']") || (modal && !modal.contains(item))) continue;
+      if (!visibleElement(item) || getComputedStyle(item).pointerEvents === "none") continue;
+      const details = item.closest("details:not([open])");
+      if (details && !details.querySelector(":scope > summary")?.contains(item)) continue;
+      const rect = item.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight) continue;
+      let clipped = false;
+      for (let parent = item.parentElement; parent && !clipped; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        const bounds = parent.getBoundingClientRect();
+        const left = bounds.left + parent.clientLeft, top = bounds.top + parent.clientTop;
+        clipped = (style.overflowX !== "visible" && (rect.left < left - 1 || rect.right > left + parent.clientWidth + 1))
+          || (style.overflowY !== "visible" && (rect.top < top - 1 || rect.bottom > top + parent.clientHeight + 1));
+      }
+      if (clipped) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && !item.contains(hit)) obscured.push(`${describe(item)} covered by ${describe(hit as HTMLElement)}`);
+    }
+
     return {
       checkedLines,
       violations,
+      obscured,
       viewport: { width: innerWidth, height: innerHeight },
       document: { width: document.documentElement.scrollWidth, bodyWidth: document.body.scrollWidth },
     };
@@ -233,10 +263,17 @@ async function auditVisibleText(page: Page, scopeSelector = ".game-shell") {
 async function recordAudit(page: Page, testInfo: TestInfo, state: string, evidence: unknown[]) {
   const audit = await auditVisibleText(page);
   evidence.push({ state, ...audit });
-  expect(audit.checkedLines, `${state} should inspect rendered text lines`).toBeGreaterThan(20);
+  if (state.endsWith("-visualization")) {
+    await expect(page.getByRole("button", { name: "Plot", exact: true })).toContainText(/stars|sky|air|surface/i);
+    await expect(page.getByRole("group", { name: "Time of day" }).getByRole("button")).toHaveCount(4);
+    expect(audit.checkedLines, `${state} audits the compact header and visible controls`).toBeGreaterThan(0);
+  } else {
+    expect(audit.checkedLines, `${state} should inspect rendered text lines`).toBeGreaterThan(20);
+  }
   expect(audit.document.width, `${state} document width`).toBeLessThanOrEqual(audit.viewport.width + 1);
   expect(audit.document.bodyWidth, `${state} body width`).toBeLessThanOrEqual(audit.viewport.width + 1);
   expect(audit.violations, `${state} text-range containment failures`).toEqual([]);
+  expect(audit.obscured, `${state} overlapping headings or controls`).toEqual([]);
 
   await testInfo.attach(`${state.replace(/[^a-z0-9-]+/gi, "-")}.json`, {
     body: JSON.stringify({ audit }, null, 2),
@@ -251,6 +288,7 @@ async function recordTextAudit(page: Page, state: string, evidence: unknown[], s
   expect(audit.document.width, `${state} document width`).toBeLessThanOrEqual(audit.viewport.width + 1);
   expect(audit.document.bodyWidth, `${state} body width`).toBeLessThanOrEqual(audit.viewport.width + 1);
   expect(audit.violations, `${state} text-range containment failures`).toEqual([]);
+  expect(audit.obscured, `${state} overlapping headings or controls`).toEqual([]);
 }
 
 async function expectPerceptibleGlass(surface: Locator, state: string, evidence: unknown[]) {
@@ -347,14 +385,21 @@ async function auditCompactReadoutBudget(page: Page, state: string, evidence: un
 }
 
 async function auditOpenedTacticalReadouts(page: Page, state: string, evidence: unknown[]) {
-  const viewMap = page.locator(".depth-control");
-  if (await viewMap.isVisible()) await expectPerceptibleGlass(viewMap, `${state}-view-map`, evidence);
+  const plotMenu = page.getByRole("button", { name: "Plot", exact: true });
+  if (await plotMenu.isVisible() && await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.click();
+  await expect(page.getByRole("group", { name: "Tactical plot view" })).toBeHidden();
 
   for (const selector of [".plot-data-readout", ".legend"] as const) {
     const disclosure = page.locator(selector);
     if (!await disclosure.isVisible()) continue;
     await disclosure.locator("summary").click();
     await expect(disclosure).toHaveAttribute("open", "");
+    if (selector === ".plot-data-readout") {
+      const layers = disclosure.getByRole("group", { name: "Tactical plot view" });
+      for (const layer of ["stars", "sky", "air", "surface", "subsurface"]) {
+        await expect(layers.getByRole("button", { name: layer, exact: true })).toBeVisible();
+      }
+    }
     await recordTextAudit(page, `${state}-${selector.slice(1)}-open`, evidence);
     await auditCompactReadoutBudget(page, `${state}-${selector.slice(1)}-open`, evidence);
     await disclosure.locator("summary").click();
@@ -374,17 +419,15 @@ async function auditOpenedTacticalReadouts(page: Page, state: string, evidence: 
     await expect(page.locator("#sky-readout-details")).toHaveCount(0);
   }
 
-  const stars = page.locator(".depth-control").getByRole("button", { name: "stars", exact: true });
-  if (await stars.isVisible()) {
-    await stars.click();
-    const environment = page.locator(".environment-readout");
-    await expect(environment).toBeVisible();
-    await environment.locator("summary").click();
-    await expect(environment).toHaveAttribute("open", "");
-    await recordTextAudit(page, `${state}-environment-readout-open`, evidence);
-    await auditCompactReadoutBudget(page, `${state}-environment-readout-open`, evidence);
-    await environment.locator("summary").click();
-  }
+  await selectPlotLayer(page, "stars");
+  if (await plotMenu.isVisible() && await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.click();
+  const environment = page.locator(".environment-readout");
+  await expect(environment).toBeVisible();
+  await environment.locator("summary").click();
+  await expect(environment).toHaveAttribute("open", "");
+  await recordTextAudit(page, `${state}-environment-readout-open`, evidence);
+  await auditCompactReadoutBudget(page, `${state}-environment-readout-open`, evidence);
+  await environment.locator("summary").click();
 }
 
 async function completeStrategicChoices(page: Page) {
@@ -549,7 +592,8 @@ test("force, command, and final review retain text and controls through the comp
     await expect(recap).toHaveAttribute("open", "");
     await recordTextAudit(page, `${state}-recap-open`, evidence);
     await recap.locator("summary").click();
-    await scrollAndAudit(page, page.locator(".kriegsspiel-panel"), state, evidence);
+    const commandScroller = viewport.width <= 760 ? page.locator(".tactical-panel") : page.locator(".kriegsspiel-panel");
+    await scrollAndAudit(page, commandScroller, state, evidence);
   }
 
   await page.setViewportSize({ width: 1024, height: 545 });

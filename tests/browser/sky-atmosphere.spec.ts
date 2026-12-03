@@ -1,3 +1,4 @@
+import { selectPlotLayer } from "./helpers/plot";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { captureStarfieldPixels } from "./starfieldPixels";
@@ -73,7 +74,7 @@ test("the real sky path renders every time and theme without shader failures", a
   for (const theme of ["dark", "light"] as const) {
     if (theme === "light") await page.getByRole("button", { name: "Switch to light interface" }).click();
     for (const time of ["night", "dawn", "day", "dusk"] as const) {
-      await page.locator(".depth-control").getByRole("button", { name: "sky", exact: true }).click();
+      await selectPlotLayer(page, "sky");
       await page.locator(".time-control").getByRole("button", { name: time, exact: true }).click();
       await expect(plot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
       await expect(plot).toHaveAttribute("data-rendered-theme", theme, { timeout: 15_000 });
@@ -87,7 +88,7 @@ test("the real sky path renders every time and theme without shader failures", a
       expect(capture.metrics.height).toBeGreaterThan(0);
       if (time === "night") {
         await retain(testInfo, `interface-${theme}-night.png`, await page.screenshot(), "image/png");
-        await page.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
+        await selectPlotLayer(page, "stars");
         await expect(plot).toHaveAttribute("data-rendered-layer", "stars", { timeout: 15_000 });
         const stars = await captureStarfieldPixels(page, canvas);
         await retain(testInfo, `stars-${theme}-night.png`, Buffer.from(stars.base64, "base64"), "image/png");
@@ -142,7 +143,7 @@ test("the star-attached atmosphere renders across the horizon and zenith with a 
   const records = [];
   for (const theme of ["dark", "light"] as const) {
     if (theme === "light") await page.getByRole("button", { name: "Switch to light interface" }).click();
-    await page.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
+    await selectPlotLayer(page, "stars");
     await expect(plot).toHaveAttribute("data-rendered-layer", "stars", { timeout: 15_000 });
     await expect(plot).toHaveAttribute("data-rendered-theme", theme, { timeout: 15_000 });
     // Retain the same adjacent eastward views and upward pose for comparison
@@ -161,7 +162,7 @@ test("the star-attached atmosphere renders across the horizon and zenith with a 
       await retain(testInfo, `stars-${theme}-${name}.png`, Buffer.from(capture.base64, "base64"), "image/png");
       records.push({ theme, layer: "stars", name, pose, glError, metrics: capture.metrics });
     }
-    await page.locator(".depth-control").getByRole("button", { name: "sky", exact: true }).click();
+    await selectPlotLayer(page, "sky");
     await expect(plot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
     const pose = await orbitTo(0, 6);
     const glError = await canvas.evaluate((element) => (element as HTMLCanvasElement).getContext("webgl2")?.getError());
@@ -198,7 +199,7 @@ test("the added atmosphere schedules no autonomous WebGL draws under reduced mot
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
   const records = [];
   for (const layer of ["stars", "sky"] as const) {
-    await page.locator(".depth-control").getByRole("button", { name: layer, exact: true }).click();
+    await selectPlotLayer(page, layer);
     await expect(plot).toHaveAttribute("data-rendered-layer", layer, { timeout: 15_000 });
     await expect(plot).toHaveAttribute("data-webgl", "ready", { timeout: 15_000 });
     await expect(plot).toHaveAttribute("data-render-scheduling", "event-driven");

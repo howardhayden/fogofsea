@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openPlotData, selectPlotLayer } from "./helpers/plot";
 
 async function openSession(page: Page) {
   await page.goto("/");
@@ -70,7 +71,7 @@ test("one canonical glass source owns every occupied app surface", () => {
   const declaration = canonical?.[2] ?? "";
   for (const selector of [
     ".topbar", ".mission-panel", ".mobile-gamebar",
-    ".time-control", ".depth-control", ".plot-data-readout > summary",
+    ".time-control", ".plot-data-readout > summary",
     ".sky-readout-toggle", ".save-indicator", ".global-tools-menu > nav",
     ".field-guide", ".data-dialog", ".privacy-gate", ".credits-dialog",
     ".confirm-dialog", ".academy", ".sound-settings section",
@@ -239,7 +240,7 @@ test("mission, navigation, HUD, alerts, and dialogs compute the same glass in bo
     expect(canonical.panelMix).toBe("63%");
     expect(canonical.blur).toBe("22px");
     expect(canonical.saturation).toBe("128%");
-    for (const selector of [".topbar", ".time-control", ".depth-control"]) {
+    for (const selector of [".topbar", ".time-control", ".plot-data-readout > summary"]) {
       expect(await readMaterial(selector), `${theme} ${selector} matches Notional`).toEqual(canonical);
     }
 
@@ -576,7 +577,6 @@ test("desktop tactical information stays beside the current strategy panel", asy
       tactical: box(".tactical-panel"),
       plotData: box(".plot-data-readout"),
       timeControl: box(".time-control"),
-      depthControl: box(".depth-control"),
       sky: box(".sky-readout"),
       legend: box(".legend"),
     };
@@ -591,7 +591,6 @@ test("desktop tactical information stays beside the current strategy panel", asy
   for (const [name, item] of Object.entries({
     plotData: metrics.plotData,
     timeControl: metrics.timeControl,
-    depthControl: metrics.depthControl,
     sky: metrics.sky,
     legend: metrics.legend,
   })) {
@@ -599,7 +598,7 @@ test("desktop tactical information stays beside the current strategy panel", asy
     expect(item.right, `${name} must remain inside the current-phase plot lane`).toBeLessThanOrEqual(rightEdge);
   }
 
-  expect(metrics.depthControl.top, "the view selector must follow the compact plot-data toggle").toBeGreaterThanOrEqual(metrics.plotData.bottom + 4);
+  await expect(page.getByRole("group", { name: "Tactical plot view" })).toBeHidden();
   await expect(page.locator(".plot-instruction, .view-telemetry, .coordinate")).toHaveCount(0);
   await expect(page.locator(".plot-data-details")).toBeHidden();
   await expect(page.locator(".legend-items")).toBeHidden();
@@ -613,6 +612,52 @@ test("desktop tactical information stays beside the current strategy panel", asy
   expect(["", "none"]).toContain(glassHierarchy.rail);
   expect(glassHierarchy.time).not.toBe("none");
   expect(glassHierarchy.popup).not.toBe("none");
+});
+
+test("the force title scrolls away and leaves the roster tabs readable and clickable", async ({ page }, testInfo) => {
+  desktopOnly(testInfo.project.name);
+  await openSession(page);
+  const lightTheme = page.getByRole("button", { name: "Switch to light interface" });
+  if (await lightTheme.isVisible()) await lightTheme.click();
+  await page.locator(".warfare-grid").getByRole("button", { name: /Intelligence and reconnaissance/i }).click();
+  await page.locator(".warfare-grid").getByRole("button", { name: /Maritime interception and safeguarding/i }).click();
+  await completeStrategicChoices(page);
+  await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
+  const force = page.locator(".force-panel");
+  await force.getByRole("button", { name: "Add one Fleet aviation ship" }).click();
+  await force.getByRole("button", { name: "Add one Multi-role frigate" }).click();
+  await expect(force.locator(".force-heading strong")).toHaveText("40");
+  for (const [width, height] of [[626, 765], [375, 765], [320, 640], [640, 450], [760, 530], [761, 530], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    for (const selector of [".planning-recap > summary", ".tabs button"]) {
+      const topInset = selector.includes("recap") ? 16 : 4;
+      const layout = await force.evaluate((panel, { selector, topInset }) => {
+        const title = panel.querySelector(".force-heading")!;
+        const control = panel.querySelector<HTMLElement>(selector)!;
+        const top = panel.getBoundingClientRect().top;
+        panel.scrollTop += control.getBoundingClientRect().top - top - topInset;
+        const rect = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return { scrolled: panel.scrollTop, titleBottom: title.getBoundingClientRect().bottom - top,
+          controlTop: rect.top - top, exposed: control.contains(hit), coveringElement: hit?.outerHTML.slice(0, 120) };
+      }, { selector, topInset });
+      expect(layout.scrolled, `${width}px panel scroll`).toBeGreaterThan(60);
+      expect(Math.abs(layout.controlTop - topInset), `${width}px control at scrollport top`).toBeLessThanOrEqual(1);
+      expect(layout.exposed, `${width}px ${selector} is covered by ${layout.coveringElement}`).toBe(true);
+      expect(layout.titleBottom, `${width}px title scrolled clear of ${selector}`).toBeLessThanOrEqual(layout.controlTop);
+      if (width === 626 && selector.includes("recap")) {
+        const screenshot = testInfo.outputPath("force-design-626x765-recap.png");
+        await page.screenshot({ path: screenshot });
+        await testInfo.attach("force-design-626x765-recap", { path: screenshot, contentType: "image/png" });
+        const recap = force.locator(".planning-recap");
+        await recap.locator("summary").click();
+        await expect(recap).toHaveAttribute("open", "");
+        await recap.locator("summary").press("Enter");
+        await expect(recap).not.toHaveAttribute("open", "");
+      }
+    }
+    await force.evaluate((panel) => { panel.scrollTop = 0; });
+  }
 });
 
 test("desktop renders only the current planning panel and advances explicitly to force design", async ({ page }, testInfo) => {
@@ -936,44 +981,66 @@ test("mobile workspace renders only the chosen view instead of stacking every pa
   await completeStrategicChoices(page);
   await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
   await expectOnlyMobileRegion(page, ".force-panel");
+  await page.getByRole("button", { name: "Add one Fleet aviation ship" }).click();
   await chooseMobileView(page, "VISUALIZATION");
   await expectOnlyMobileRegion(page, ".tactical-panel");
+  const focusShip = page.getByRole("button", { name: "Focus ship" });
+  await expect(focusShip).toBeHidden();
+  await openPlotData(page);
+  await focusShip.scrollIntoViewIfNeeded();
+  await expect(focusShip).toBeVisible();
+  const controls = await layoutRects(page, [".plot-data-details", ".plot-focus-action", ".depth-control"]);
+  expectContained(controls[".plot-focus-action"], controls[".plot-data-details"], "Focus ship");
+  expectNoIntersection(controls[".plot-focus-action"], controls[".depth-control"], "Focus ship and view layers");
+  await focusShip.click();
+  await expect(focusShip).toBeHidden();
   await chooseMobileView(page, "REVISE MISSION & DECISIONS");
   await expectOnlyMobileRegion(page, ".decision-workflow");
   await chooseMobileView(page, "MISSION BRIEF");
   await expectOnlyMobileRegion(page, ".mission-overview");
 });
 
+async function expectCompactViewControls(page: Page) {
+  const menu = page.getByRole("button", { name: "Plot", exact: true });
+  const layers = page.getByRole("group", { name: "Tactical plot view" });
+  await expect(layers).toBeHidden();
+  await selectPlotLayer(page, "stars");
+  await expect(menu).toContainText(/stars/i);
+  if (await menu.getAttribute("aria-expanded") === "false") await menu.click();
+
+  const selectors = [".tactical-panel", ".time-control", ".mobile-plot-menu", ".plot-data-readout", ".sky-readout", ".environment-readout", ".legend"] as const;
+  const rects = await layoutRects(page, selectors);
+  const tactical = rects[".tactical-panel"];
+  for (const selector of selectors.slice(1)) expectContained(rects[selector], tactical, selector);
+  expectNoIntersection(rects[".mobile-plot-menu"], rects[".time-control"], "current view and time selector");
+  expect(rects[".plot-data-readout"].top - rects[".time-control"].bottom).toBeGreaterThanOrEqual(8);
+  for (const selector of [".sky-readout", ".environment-readout", ".legend"] as const) {
+    expect(Math.abs(rects[selector].top - rects[".plot-data-readout"].top), selector).toBeLessThanOrEqual(1);
+  }
+  expectNoIntersection(rects[".plot-data-readout"], rects[".sky-readout"], "plot and celestial disclosures");
+  expectNoIntersection(rects[".sky-readout"], rects[".environment-readout"], "celestial and environment disclosures");
+  expectNoIntersection(rects[".environment-readout"], rects[".legend"], "environment and contacts");
+  await openPlotData(page);
+  const buttons = layers.getByRole("button");
+  await expect(buttons).toHaveCount(5);
+  for (const button of await buttons.all()) {
+    await button.scrollIntoViewIfNeeded();
+    const lines = await button.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    });
+    expect(lines, "each view label fits on one line").toBe(1);
+    await button.click({ trial: true });
+  }
+  await expectViewportBoundDocument(page);
+}
+
 test("320 pixel visualization keeps the compact information rail and plot controls distinct", async ({ page }, testInfo) => {
   mobileOnly(testInfo.project.name);
   await openSession(page);
   await chooseMobileView(page, "VISUALIZATION");
-  await page.getByRole("button", { name: "stars", exact: true }).click();
-
-  const selectors = [
-    ".tactical-panel",
-    ".time-control",
-    ".plot-data-readout",
-    ".depth-control",
-    ".environment-readout",
-    ".sky-readout",
-    ".legend",
-  ] as const;
-  const rects = await layoutRects(page, selectors);
-  const tactical = rects[".tactical-panel"];
-
-  for (const selector of selectors.slice(1)) expectContained(rects[selector], tactical, selector);
-  expect(rects[".plot-data-readout"].top - rects[".time-control"].bottom).toBeGreaterThanOrEqual(8);
-  expect(tactical.bottom - rects[".depth-control"].bottom).toBeLessThanOrEqual(13);
-  expect(rects[".depth-control"].top - rects[".plot-data-readout"].bottom).toBeGreaterThanOrEqual(24);
-  for (const selector of [".sky-readout", ".environment-readout", ".legend"] as const) {
-    expect(Math.abs(rects[selector].top - rects[".plot-data-readout"].top), `${selector} aligns with the compact HUD rail`).toBeLessThanOrEqual(1);
-  }
-  expectNoIntersection(rects[".plot-data-readout"], rects[".sky-readout"], "plot and celestial disclosures");
-  expectNoIntersection(rects[".sky-readout"], rects[".environment-readout"], "celestial and environment disclosures");
-  expectNoIntersection(rects[".environment-readout"], rects[".legend"], "environment and contact disclosures");
-  expectNoIntersection(rects[".depth-control"], rects[".environment-readout"], "view selector and environment readout");
-  await expectViewportBoundDocument(page);
+  await expectCompactViewControls(page);
 });
 
 test("normal play chrome omits persistent privacy and session disclaimers", async ({ page }, testInfo) => {
@@ -999,7 +1066,6 @@ test("2048 by 1090 Retina-equivalent desktop keeps tactical information in the u
     ".mission-panel",
     ".plot-data-readout",
     ".time-control",
-    ".depth-control",
     ".sky-readout",
     ".legend",
   ] as const;
@@ -1019,16 +1085,17 @@ test("2048 by 1090 Retina-equivalent desktop keeps tactical information in the u
   }
 
   expectNoIntersection(rects[".plot-data-readout"], rects[".time-control"], "plot data and time selector");
-  expectNoIntersection(rects[".depth-control"], rects[".sky-readout"], "view selector and celestial readout");
-  expectNoIntersection(rects[".depth-control"], rects[".legend"], "view selector and plot legend");
   expectNoIntersection(rects[".sky-readout"], rects[".legend"], "celestial and contact disclosures");
-
+  await expect(page.getByRole("group", { name: "Tactical plot view" })).toBeHidden();
+  await openPlotData(page);
+  const layerRects = await layoutRects(page, [".depth-control", ".plot-data-details"]);
+  expectContained(layerRects[".depth-control"], layerRects[".plot-data-details"], "view choices inside Plot data");
   const viewButtons = await page.locator(".depth-control button").evaluateAll((buttons) => buttons.map((button) => {
     const rect = button.getBoundingClientRect();
     return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height };
   }));
   expect(viewButtons).toHaveLength(5);
-  for (const [index, button] of viewButtons.entries()) expectContained(button, rects[".depth-control"], `view selector option ${index + 1}`);
+  for (const [index, button] of viewButtons.entries()) expectContained(button, layerRects[".depth-control"], `view selector option ${index + 1}`);
   await expectViewportBoundDocument(page);
 });
 
@@ -1038,44 +1105,7 @@ test("1134 by 1606 Retina-equivalent portrait keeps visualization controls and r
   await openSession(page);
   await chooseMobileView(page, "VISUALIZATION");
   await expectOnlyMobileRegion(page, ".tactical-panel");
-  await page.getByRole("button", { name: "stars", exact: true }).click();
-
-  const selectors = [
-    ".tactical-panel",
-    ".time-control",
-    ".plot-data-readout",
-    ".depth-control",
-    ".environment-readout",
-    ".sky-readout",
-    ".legend",
-  ] as const;
-  const rects = await layoutRects(page, selectors);
-  const tactical = rects[".tactical-panel"];
-
-  for (const selector of selectors.slice(1)) expectContained(rects[selector], tactical, selector);
-  expectNoIntersection(rects[".plot-data-readout"], rects[".time-control"], "plot data and time selector");
-  expectNoIntersection(rects[".depth-control"], rects[".environment-readout"], "view selector and environment readout");
-  expectNoIntersection(rects[".sky-readout"], rects[".legend"], "celestial and contact disclosures");
-  expect(rects[".plot-data-readout"].top - rects[".time-control"].bottom).toBeGreaterThanOrEqual(8);
-  expect(tactical.bottom - rects[".depth-control"].bottom).toBeLessThanOrEqual(13);
-  expect(rects[".depth-control"].top - rects[".plot-data-readout"].bottom).toBeGreaterThanOrEqual(24);
-  for (const selector of [".sky-readout", ".environment-readout", ".legend"] as const) {
-    expect(Math.abs(rects[selector].top - rects[".plot-data-readout"].top), `${selector} aligns with the compact HUD rail`).toBeLessThanOrEqual(1);
-  }
-  expectNoIntersection(rects[".plot-data-readout"], rects[".sky-readout"], "plot and celestial disclosures");
-  expectNoIntersection(rects[".sky-readout"], rects[".environment-readout"], "celestial and environment disclosures");
-  expectNoIntersection(rects[".environment-readout"], rects[".legend"], "environment and contact disclosures");
-
-  const viewportRect: LayoutRect = {
-    top: 0,
-    left: 0,
-    right: screenshotViewports.portrait.width,
-    bottom: screenshotViewports.portrait.height,
-    width: screenshotViewports.portrait.width,
-    height: screenshotViewports.portrait.height,
-  };
-  for (const selector of selectors) expectContained(rects[selector], viewportRect, selector);
-  await expectViewportBoundDocument(page);
+  await expectCompactViewControls(page);
 });
 
 test("tactical disclosures are closed by default, keyboard operable, and single-surface", async ({ page }, testInfo) => {
@@ -1113,7 +1143,7 @@ test("tactical disclosures are closed by default, keyboard operable, and single-
   const battlefield = page.locator(".battlefield-canvas");
   await battlefield.focus();
   await battlefield.press("PageDown");
-  await expect(page.getByRole("button", { name: "subsurface", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(battlefield).toHaveClass(/layer-subsurface/);
   const subsurfaceData = page.locator(".life-environment-readout");
   await expect(subsurfaceData).not.toHaveAttribute("open", "");
   const subsurfaceSummary = subsurfaceData.locator(":scope > summary");
@@ -1124,7 +1154,7 @@ test("tactical disclosures are closed by default, keyboard operable, and single-
   await expect(page.locator("body")).not.toContainText("climate and fictional region generated");
   await expect(page.locator("body")).not.toContainText("decorative silhouettes are not classified tactical contacts");
 
-  await page.getByRole("button", { name: "stars", exact: true }).click();
+  await selectPlotLayer(page, "stars");
   const starData = page.locator(".star-environment-readout");
   await expect(starData).not.toHaveAttribute("open", "");
   await starData.locator(":scope > summary").press("Enter");
@@ -1144,7 +1174,9 @@ test("compact HUD accordion presents one closable information surface at a time"
     await openSession(page);
     await chooseMobileView(page, "VISUALIZATION");
     const environmentLayer = viewport.height <= 560 ? "subsurface" : "stars";
-    await page.getByRole("button", { name: environmentLayer, exact: true }).click();
+    await selectPlotLayer(page, environmentLayer);
+    const plotMenu = page.getByRole("button", { name: "Plot", exact: true });
+    if (await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.click();
     await expect(page.locator(environmentLayer === "stars" ? ".star-environment-readout" : ".life-environment-readout")).toBeVisible();
     await expect(page.locator(".battlefield-canvas > .legend")).toHaveCount(1);
 
@@ -1197,7 +1229,8 @@ test("compact HUD accordion presents one closable information surface at a time"
       await trigger.press("Enter");
       await expect(trigger).toBeFocused();
       await expect(expanded).toHaveCount(1);
-      await expect(page.locator(".depth-control")).toBeHidden();
+      if (triggerIndex === 0) await expect(page.locator(".depth-control")).toBeVisible();
+      else await expect(page.locator(".depth-control")).toBeHidden();
 
       const geometry = await page.evaluate(() => {
         const visible = (element: HTMLElement) => {
@@ -1214,7 +1247,6 @@ test("compact HUD accordion presents one closable information surface at a time"
         const wrapper = document.querySelector<HTMLElement>(".battlefield-canvas > .plot-data-readout[open], .battlefield-canvas > .environment-readout[open], .battlefield-canvas > .legend[open], .battlefield-canvas > .sky-readout[data-expanded='true']")!;
         const wrapperStyle = getComputedStyle(wrapper);
         const tactical = rect(document.querySelector<HTMLElement>(".tactical-panel")!);
-        const depthControl = rect(document.querySelector<HTMLElement>(".depth-control")!);
         const panel = panels[0] ? rect(panels[0]) : null;
         const toggle = toggles[0] ? rect(toggles[0]) : null;
         const probe = panel && toggle
@@ -1224,7 +1256,6 @@ test("compact HUD accordion presents one closable information surface at a time"
           panels: panels.map(rect),
           toggles: toggles.map(rect),
           tactical,
-          depthControl,
           wrapperStyle: {
             display: wrapperStyle.display,
             backgroundColor: wrapperStyle.backgroundColor,
@@ -1279,7 +1310,7 @@ test("compact HUD accordion presents one closable information surface at a time"
         // sampled region begins in the true empty middle of the visualization.
         y: Math.max(0, Math.ceil(geometry.toggles[0].bottom + 28)),
         width: Math.max(1, Math.floor(geometry.tactical.width - 4)),
-        height: Math.max(1, Math.floor(Math.min(geometry.panels[0].top, geometry.depthControl.top) - geometry.toggles[0].bottom - 30)),
+        height: Math.max(1, Math.floor(geometry.panels[0].top - geometry.toggles[0].bottom - 30)),
       };
       await trigger.press("Enter");
       await expect(expanded).toHaveCount(0);
@@ -1306,7 +1337,7 @@ test("compact HUD accordion presents one closable information surface at a time"
       await trigger.press("Enter");
       await expect(trigger).toBeFocused();
       await expect(expanded).toHaveCount(0);
-      await expect(page.locator(".depth-control")).toBeVisible();
+      await expect(page.locator(".depth-control")).toBeHidden();
       for (const railTrigger of triggers) await expect(railTrigger).toBeVisible();
     }
   }
@@ -1318,7 +1349,10 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
 
     const readout = page.locator(".sky-readout");
     const toggle = page.getByRole("button", { name: "Show Sun position recap" });
@@ -1338,8 +1372,8 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
       await expect(page.locator(".depth-control")).toBeHidden();
       await layoutRects(page, [".sky-readout-toggle", ".sky-readout-details"]);
     } else {
-      const expandedRects = await layoutRects(page, [".depth-control", ".sky-readout"]);
-      expectNoIntersection(expandedRects[".depth-control"], expandedRects[".sky-readout"], "view selector and opened celestial recap");
+      const expandedRects = await layoutRects(page, [".plot-data-readout > summary", ".sky-readout"]);
+      expectNoIntersection(expandedRects[".plot-data-readout > summary"], expandedRects[".sky-readout"], "view selector and opened celestial recap");
     }
     const close = page.getByRole("button", { name: "Close Sun position recap" });
     await expect(close).toBeFocused();
@@ -1350,38 +1384,41 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
   }
 });
 
-test("view map and Sun or Moon recap remain perceptible directional glass in both themes", async ({ page }, testInfo) => {
+test("current view and Sun or Moon recap remain perceptible directional glass in both themes", async ({ page }, testInfo) => {
   desktopOnly(testInfo.project.name);
   test.setTimeout(120_000);
 
   for (const viewport of [screenshotViewports.desktop, { width: 320, height: 800 }, screenshotViewports.portrait]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
     await page.getByRole("button", { name: "night", exact: true }).click();
 
     for (const theme of ["dark", "light"] as const) {
       const currentTheme = await page.locator(".app").evaluate((element) => element.classList.contains("theme-light") ? "light" : "dark");
       if (currentTheme !== theme) await page.getByRole("button", { name: `Switch to ${theme} interface` }).click();
 
-      const viewMap = page.locator(".depth-control");
+      const viewSummary = page.locator(".plot-data-readout > summary");
       const celestial = page.locator(".sky-readout");
       const toggle = page.locator(".sky-readout-toggle");
-      await expect(viewMap).toBeVisible();
+      await expect(viewSummary).toBeVisible();
       await expect(celestial).toHaveAttribute("data-expanded", "false");
       await expect(toggle).toContainText("MOON BELOW");
 
       const collapsedEvidence = {
-        viewMap: await glassSurfaceMetrics(viewMap),
+        viewSummary: await glassSurfaceMetrics(viewSummary),
         celestialToggle: await glassSurfaceMetrics(toggle),
-        viewMapPixels: await glassPixelSignature(page, viewMap),
+        viewSummaryPixels: await glassPixelSignature(page, viewSummary),
         celestialTogglePixels: await glassPixelSignature(page, toggle),
       };
-      expectDirectionalGlass(collapsedEvidence.viewMap, `${viewport.width}x${viewport.height}-${theme} view map`);
+      expectDirectionalGlass(collapsedEvidence.viewSummary, `${viewport.width}x${viewport.height}-${theme} current view summary`);
       expectDirectionalGlass(collapsedEvidence.celestialToggle, `${viewport.width}x${viewport.height}-${theme} Moon Below toggle`);
-      expect(collapsedEvidence.viewMapPixels.variance, "view-map glass is perceptibly non-flat").toBeGreaterThan(2);
+      expect(collapsedEvidence.viewSummaryPixels.variance, "view summary glass is perceptibly non-flat").toBeGreaterThan(2);
       expect(collapsedEvidence.celestialTogglePixels.variance, "celestial toggle glass is perceptibly non-flat").toBeGreaterThan(2);
-      expect(collapsedEvidence.viewMapPixels.directionalDelta, "view-map directional highlight reaches actual pixels").toBeGreaterThan(.25);
+      expect(collapsedEvidence.viewSummaryPixels.directionalDelta, "view summary directional highlight reaches actual pixels").toBeGreaterThan(.25);
       expect(collapsedEvidence.celestialTogglePixels.directionalDelta, "celestial directional highlight reaches actual pixels").toBeGreaterThan(.25);
       await testInfo.attach(`hud-glass-${viewport.width}x${viewport.height}-${theme}-collapsed.json`, {
         body: JSON.stringify(collapsedEvidence, null, 2),
@@ -1429,9 +1466,41 @@ test("view map and Sun or Moon recap remain perceptible directional glass in bot
         path: testInfo.outputPath(`hud-glass-${viewport.width}x${viewport.height}-${theme}-expanded.png`),
       });
       await page.getByRole("button", { name: "Close Moon position recap" }).click();
-      await expect(viewMap).toBeVisible();
+      await expect(viewSummary).toBeVisible();
       await expectViewportBoundDocument(page);
     }
+  }
+});
+
+test("tablet Command leaves both sidebars clear while every Plot action stays reachable", async ({ page }, testInfo) => {
+  desktopOnly(testInfo.project.name);
+  await page.setViewportSize({ width: 375, height: 765 });
+  await openSession(page);
+  await beginCompactCommand(page);
+  const detail = page.locator(".plot-data-details");
+  const intel = ".command-intelligence-panel", orders = ".kriegsspiel-panel";
+  for (const [width, height] of [[761, 765], [761, 450], [900, 545], [1023, 765]]) {
+    await page.setViewportSize({ width, height });
+    await openPlotData(page);
+    const rects = await layoutRects(page, [intel, orders, ".plot-data-details", ".legend"]);
+    for (const pane of [intel, orders, ".legend"]) {
+      expectNoIntersection(rects[".plot-data-details"], rects[pane], `${width}×${height} Plot and ${pane}`);
+    }
+    const metrics = await detail.evaluate((element) => ({ client: element.clientWidth, content: element.scrollWidth }));
+    expect(metrics.content - metrics.client, `${width}px menu horizontal overflow`).toBeLessThanOrEqual(1);
+    const subsurface = detail.getByRole("button", { name: "subsurface", exact: true });
+    expect(await subsurface.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    }), `${width}px Subsurface label stays on one line`).toBe(1);
+    for (const action of await detail.getByRole("button").all()) {
+      await action.scrollIntoViewIfNeeded();
+      await action.click({ trial: true });
+    }
+    await selectPlotLayer(page, "subsurface");
+    await selectPlotLayer(page, "surface");
+    await expect(page.getByRole("heading", { name: /TURN 1 OF 6/ })).toBeVisible();
   }
 });
 
@@ -1491,7 +1560,10 @@ test("below-horizon direction is integrated into one toggleable celestial surfac
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
     await page.getByRole("button", { name: "night", exact: true }).click();
     const readout = page.locator(".sky-readout");
     await expect(readout).toHaveAttribute("data-expanded", "false");
@@ -1513,10 +1585,10 @@ test("below-horizon direction is integrated into one toggleable celestial surfac
       expectNoIntersection(rects[".sky-readout-toggle"], rects[".sky-readout-details"], "celestial trigger and details card");
       await expect(page.locator(".depth-control")).toBeHidden();
     } else {
-      const rects = await layoutRects(page, [".tactical-panel", ".depth-control", ".sky-readout"]);
+      const rects = await layoutRects(page, [".tactical-panel", ".plot-data-readout > summary", ".sky-readout"]);
       const tactical = rects[".tactical-panel"];
       expectContained(rects[".sky-readout"], tactical, `celestial surface at ${viewport.width} pixels`);
-      expectNoIntersection(rects[".depth-control"], rects[".sky-readout"], "view selector and opened celestial surface");
+      expectNoIntersection(rects[".plot-data-readout > summary"], rects[".sky-readout"], "view selector and opened celestial surface");
     }
     expect(await page.locator(".sky-readout").count()).toBe(1);
     const pageText = await page.locator("body").innerText();

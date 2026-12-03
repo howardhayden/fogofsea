@@ -1,3 +1,4 @@
+import { openPlotMenu, selectPlotLayer } from "./helpers/plot";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function openSession(page: Page) {
@@ -105,11 +106,13 @@ async function canvasDifferenceMetrics(page: Page, first: string, second: string
 async function cleanCanvasCapture(canvas: Locator) {
   const page = canvas.page();
   const overlapping = page.locator(".battlefield-canvas > :not(canvas), .mission-panel, .force-panel, .plot-topline");
-  const previousVisibility = await overlapping.evaluateAll((elements) => elements.map((element) => {
+  // Hide each entire composited group, including the filtered SVG Moon swatch.
+  // Layout is preserved so the camera keeps the same sidebar framing.
+  const previousOpacity = await overlapping.evaluateAll((elements) => elements.map((element) => {
     const htmlElement = element as HTMLElement;
-    const value = htmlElement.style.getPropertyValue("visibility");
-    const priority = htmlElement.style.getPropertyPriority("visibility");
-    htmlElement.style.setProperty("visibility", "hidden", "important");
+    const value = htmlElement.style.getPropertyValue("opacity");
+    const priority = htmlElement.style.getPropertyPriority("opacity");
+    htmlElement.style.setProperty("opacity", "0", "important");
     return { value, priority };
   }));
   try {
@@ -118,9 +121,9 @@ async function cleanCanvasCapture(canvas: Locator) {
     await overlapping.evaluateAll((elements, states) => elements.forEach((element, index) => {
       const htmlElement = element as HTMLElement;
       const state = states[index];
-      if (!state?.value) htmlElement.style.removeProperty("visibility");
-      else htmlElement.style.setProperty("visibility", state.value, state.priority);
-    }), previousVisibility);
+      if (!state?.value) htmlElement.style.removeProperty("opacity");
+      else htmlElement.style.setProperty("opacity", state.value, state.priority);
+    }), previousOpacity);
   }
 }
 
@@ -209,7 +212,7 @@ test("surface waves expose a bounded screen-reader model and animate only when m
 test("subsurface cosmos never bypasses the active celestial sightline", async ({ page }) => {
   await openSession(page);
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  await page.locator(".depth-control").getByRole("button", { name: "subsurface", exact: true }).click();
+  await selectPlotLayer(page, "subsurface");
   const plot = page.locator(".battlefield-canvas.layer-subsurface");
   await expect(plot).toHaveAttribute("data-rendered-layer", "subsurface");
   const state = await plot.evaluate((element) => ({
@@ -238,6 +241,7 @@ test("subsurface cosmos never bypasses the active celestial sightline", async ({
     expect(state.nebulae).toBe(0);
     await expect(page.locator("#subsurface-optics-note")).toContainText(/no sun, moon, star, or nebula is visible underwater/i);
   }
+  await openPlotMenu(page);
   await plot.locator(".sky-readout-toggle").click();
   await expect(plot.locator("#sky-readout-details")).toContainText(state.bodyVisible ? "directly through the water surface—not as a reflection" : "does not pass the modeled water-and-weather sightline");
 });
@@ -270,6 +274,7 @@ test("reflection and aurora visual states have explicit nonvisual equivalents ac
   await expect(plot).toHaveAttribute("data-aurora-darkness", "0.00");
   await expect(plot.locator(".fallback-aurora")).toHaveCount(0);
   const reflection = await plot.getAttribute("data-celestial-reflection");
+  await openPlotMenu(page);
   await plot.locator(".sky-readout-toggle").click();
   if (reflection === "sun") {
     await expect(plot.locator("#sky-readout-details")).toContainText("broken facets on the water are its reflection");
@@ -441,13 +446,13 @@ test("regional wildlife is bounded environmental scenery and never a tactical co
     await expect(plot.locator(".wildlife-keyboard-greet")).toHaveCount(0);
   }
 
-  await plot.locator(".depth-control").getByRole("button", { name: "stars", exact: true }).click();
+  await selectPlotLayer(page, "stars");
   plot = page.locator(".battlefield-canvas.layer-stars");
   await expect(plot).toHaveAttribute("data-rendered-layer", "stars");
   await expect(plot).toHaveAttribute("data-wildlife-individuals", "0");
   await expect(plot.locator(".fallback-wildlife i")).toHaveCount(0);
 
-  await plot.locator(".depth-control").getByRole("button", { name: "subsurface", exact: true }).click();
+  await selectPlotLayer(page, "subsurface");
   plot = page.locator(".battlefield-canvas.layer-subsurface");
   await expect(plot).toHaveAttribute("data-rendered-layer", "subsurface");
   expect(await plot.locator(".fallback-wildlife .wildlife-air, .fallback-wildlife .wildlife-ice, .fallback-wildlife .wildlife-surface").count()).toBe(0);
@@ -503,13 +508,20 @@ test("night dream emission produces a real, bounded, native-color WebGL aura", a
   const plot = page.locator(".battlefield-canvas.layer-surface");
   await expect(plot).toHaveAttribute("data-webgl", "ready");
   const canvas = plot.locator(":scope > canvas");
+  // Hold the same camera composition for both samples so the pixel delta
+  // measures the ship and its glow, including the outer edge of the halo.
+  await plot.press("ArrowRight");
+  const addShip = page.getByRole("button", { name: "Add one Fleet aviation ship" });
+  await addShip.focus();
+  const fixedPose = await plot.locator(".plot-data-telemetry").textContent();
   const emptyNight = await cleanCanvasCapture(canvas);
 
-  await page.getByRole("button", { name: "Add one Fleet aviation ship" }).click();
+  await addShip.click();
   await expectOneRenderedVessel(page);
   await expect.poll(async () => Number(await plot.getAttribute("data-dream-emission-max-halo-meshes"))).toBe(0);
   await expect.poll(async () => Number(await plot.getAttribute("data-dream-emission-halo-meshes"))).toBe(0);
   await expect.poll(async () => Number(await plot.getAttribute("data-dream-glow-sources"))).toBeGreaterThan(0);
+  await expect(plot.locator(".plot-data-telemetry")).toHaveText(fixedPose!);
   const emittedNight = await cleanCanvasCapture(canvas);
   const metrics = await canvasDifferenceMetrics(page, emptyNight, emittedNight);
 
@@ -521,4 +533,11 @@ test("night dream emission produces a real, bounded, native-color WebGL aura", a
   // One unit must remain a local glow—not become a screen-sized light orb.
   expect(metrics.footprintWidth).toBeLessThan(metrics.width * 0.32);
   expect(metrics.footprintHeight).toBeLessThan(metrics.height * 0.32);
+
+  await page.getByRole("button", { name: "Remove one Fleet aviation ship" }).click();
+  await expect(plot).toHaveAttribute("data-formation-units", "0");
+  await expect(plot.locator(".plot-data-telemetry")).toHaveText(fixedPose!);
+  await addShip.focus();
+  const emptyAgain = await cleanCanvasCapture(canvas);
+  expect(await changedPixelCount(page, emptyNight, emptyAgain)).toBe(0);
 });

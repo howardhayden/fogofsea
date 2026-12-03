@@ -2,9 +2,29 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { DreamGlowRenderer } from "../app/dreamGlowRenderer";
+import { DreamGlowRenderer, setGlowCaptureView } from "../app/dreamGlowRenderer";
 import { attachDreamEmission, createDreamEmissionProfile, detachDreamEmission } from "../app/dreamEmission";
 import { advanceRenderDeadline } from "../app/visualPerformance";
+
+test("a cropped glow source lands on its original ship with off-axis framing and fractional DPR", () => {
+  const camera = new THREE.PerspectiveCamera(51, 800 / 600, 0.1, 200);
+  camera.position.set(0, 3, 10);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const buffer = new THREE.Vector2(1000, 750);
+  const rect = new THREE.Vector4(170, 210, 190, 160);
+  const crop = new THREE.PerspectiveCamera();
+  for (const offset of [0, 120, -65]) {
+    camera.setViewOffset(800, 600, offset, 16, 800, 600);
+    setGlowCaptureView(crop, camera, buffer, rect);
+    for (const corner of [new THREE.Vector3(-1, 0.3, 0), new THREE.Vector3(1, 0.08, 0.25)]) {
+      const full = corner.clone().project(camera);
+      const part = corner.clone().project(crop);
+      assert.ok(Math.abs((full.x + 1) * buffer.x / 2 - (rect.x + (part.x + 1) * rect.z / 2)) < 1e-8);
+      assert.ok(Math.abs((full.y + 1) * buffer.y / 2 - (rect.y + (part.y + 1) * rect.w / 2)) < 1e-8);
+    }
+  }
+});
 
 // No GL is needed to verify retained-resource ownership and disposal here. The
 // focused browser fixture separately exercises live shader compilation plus

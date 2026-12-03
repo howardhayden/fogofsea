@@ -3,13 +3,13 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "fog-of-sea-full-dependency-sbom",
-  "documentNamespace": "https://fog-of-sea.invalid/sbom/full/8faf43983c6087ec291ade5d3086ae8c0ad5bed2d4afa22e667db1864e84ea42",
+  "documentNamespace": "https://fog-of-sea.invalid/sbom/full/50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0",
   "creationInfo": {
-    "created": "2026-10-06T05:52:46.898Z",
+    "created": "2026-12-03T16:13:32.529Z",
     "creators": [
       "Tool: scripts/generate-sbom.mjs"
     ],
-    "comment": "Generated deterministically from package-lock.json SHA-256 8faf43983c6087ec291ade5d3086ae8c0ad5bed2d4afa22e667db1864e84ea42."
+    "comment": "Generated deterministically from package-lock.json SHA-256 50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0."
   },
   "documentDescribes": [
     "SPDXRef-Package-root"
@@ -1570,6 +1570,30 @@
       ]
     },
     {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "SPDXID": "SPDXRef-Package-1554dc7e806a4c4f0955",
+      "versionInfo": "1.1.0",
+      "downloadLocation": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "NOASSERTION",
+      "primaryPackagePurpose": "LIBRARY",
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "18f9bf0dbbe4e512e68519f15c86bb9d3a4ad31b65e04d308f432c96cb8d889d45211394fb6fbd960502fdd805ec4cb84025a17c4b20c6294c44c09d1cf7c37f"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0"
+        }
+      ]
+    },
+    {
       "name": "@jridgewell/gen-mapping",
       "SPDXID": "SPDXRef-Package-2a5e3ef65ef8e3a96a9a",
       "versionInfo": "0.3.13",
@@ -2700,8 +2724,8 @@
     {
       "name": "@typescript-eslint/parser",
       "SPDXID": "SPDXRef-Package-7830372eb7b0fcf67cad",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.66.0.tgz",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2710,22 +2734,22 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "5faca918285a59893a3c1b54836070b93644145707240b464d527dfe50933ae7e16788bd7cda2540d9e4b6afa490c0b0323ed5f12becabbf93c520ec966844d2"
+          "checksumValue": "79cafc01876283b6af564c5a1dd42fc479c827f98eca588ee06bffb9617cabaf6f05ec3fcf7b1ec6a0701d4657e55aa5f8db34c38b07ea004b9080866cebc990"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/parser@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/parser@8.74.0"
         }
       ]
     },
     {
       "name": "@typescript-eslint/project-service",
-      "SPDXID": "SPDXRef-Package-8dee5f2b0b19f9967f94",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.66.0.tgz",
+      "SPDXID": "SPDXRef-Package-e6414b88d4aac3c35ba4",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2734,22 +2758,22 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "eccb6118f4ede013faf654abcaaa6aabc1d0ab1bb3ca7b2c7242ff8f20f2937f9334c437cb68c55a4a6d0ab92d5af06b3fe107efcecd979379429c3b59983ee6"
+          "checksumValue": "cff9b29ae13e26511e48522fdcca3bd04be01b5673ef81e5d080df1317d7bad01100ff37e1bb7e329a530fb9950309993b419dc5d3808b48db4da9bbe3d787ea"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/project-service@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/project-service@8.74.0"
         }
       ]
     },
     {
       "name": "@typescript-eslint/scope-manager",
-      "SPDXID": "SPDXRef-Package-9a061e01de82a5bc1a94",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.66.0.tgz",
+      "SPDXID": "SPDXRef-Package-078fb9b800596fe370c2",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2758,22 +2782,22 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "f1319c1f6e63f73a89fc850b07fa69ca146fc40f1061f14467b9df6e0ebf04df6ca4381bf1f3d6417944e65f135812f9d04b54c74d3bb99d68f553b0aeadbff6"
+          "checksumValue": "92939da6ee02a56379537f28c777fbdbb0f059106d500561c9426da930587b981fdb0628c5a73b3e028fd78b71af137b20256d72394b7738ea7d18294a70cabd"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/scope-manager@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/scope-manager@8.74.0"
         }
       ]
     },
     {
       "name": "@typescript-eslint/tsconfig-utils",
-      "SPDXID": "SPDXRef-Package-643f65ef549f4e41d83e",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.66.0.tgz",
+      "SPDXID": "SPDXRef-Package-29d371384dbb18fa7034",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2782,22 +2806,22 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "f43e602d8646e2b3a37286a0f0c43f7d623c5aa03dc1c3c3c8e1b25ad58586f33594745b962a9448f218e49df3a82535b6f4b0cd7c679e3850873e4d7bb989e2"
+          "checksumValue": "a74ef002e692e818c26203925ca262e1886f4e701fedf886dfb7bd4c77299d869012dd908934d86562b05053607918b2c2232e75ace1ce075d022ad9d06807b5"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.74.0"
         }
       ]
     },
     {
       "name": "@typescript-eslint/types",
-      "SPDXID": "SPDXRef-Package-1fe947d79dfd44080c84",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.66.0.tgz",
+      "SPDXID": "SPDXRef-Package-6e8ae313d313f78c5e94",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2806,22 +2830,22 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "1fa81c61a4833b2bcbdc00ff8c752d505a368ea1a09ff17a9eecae652bb44137acc4bf9c3f8750a0832b3834687ee242d3d83ae3e5a067ab44d7d63537660815"
+          "checksumValue": "3299ccac90953693f58952fc3621e4419810a883011f97b00c650f061d69a905f016d3058ec975334dd07183d79afeacb42284885d0f37b0866d4d596d717310"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/types@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/types@8.74.0"
         }
       ]
     },
     {
       "name": "@typescript-eslint/typescript-estree",
-      "SPDXID": "SPDXRef-Package-045a0a816d8a21c75244",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.66.0.tgz",
+      "SPDXID": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.74.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2830,44 +2854,20 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "f3fc7820d8a241bd748c6817603ef5d7aff343e38bf38648167d336baf30c051c26a74ff54b6c112ba1686df1157c7e7d3f6420286b31cb420c140b45107037e"
+          "checksumValue": "c0bdf8f24ea5f760cd1be90f3f9ad5a4ac0d068cfb6b7c51672dd33ca735bb2990b6d77bbbb81c32fdde10d99cba1e028c2e263b71533340d8b2d1573320cbbb"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/typescript-estree@8.66.0"
-        }
-      ]
-    },
-    {
-      "name": "@typescript-eslint/visitor-keys",
-      "SPDXID": "SPDXRef-Package-93db3e61ca7897d7be17",
-      "versionInfo": "8.66.0",
-      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.66.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "NOASSERTION",
-      "primaryPackagePurpose": "LIBRARY",
-      "checksums": [
-        {
-          "algorithm": "SHA512",
-          "checksumValue": "764291f2afa529c8ac923d58defb611e4b65fb770c2d61b25543f6ddb4623d9e4ef41453fbee04a830d5f9355e20a04bd555d512aac9973f0c61b727bc970096"
-        }
-      ],
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40typescript-eslint/visitor-keys@8.66.0"
+          "referenceLocator": "pkg:npm/%40typescript-eslint/typescript-estree@8.74.0"
         }
       ]
     },
     {
       "name": "balanced-match",
-      "SPDXID": "SPDXRef-Package-42de0334a93bd1963bf3",
+      "SPDXID": "SPDXRef-Package-cc602a4e205f00907aa1",
       "versionInfo": "4.0.4",
       "downloadLocation": "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
       "filesAnalyzed": false,
@@ -2891,9 +2891,9 @@
     },
     {
       "name": "brace-expansion",
-      "SPDXID": "SPDXRef-Package-0526240db6543d517027",
-      "versionInfo": "5.0.12",
-      "downloadLocation": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
+      "SPDXID": "SPDXRef-Package-b64b6a1b9eedd170d194",
+      "versionInfo": "5.1.2",
+      "downloadLocation": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.2.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -2902,20 +2902,92 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "628bd0debce168b308ac38cd0cc90d4b4d6d79af77aa11211b9c72f1febe47497e770dca8bee6c0a822823de368ae2d94c75a881692d830543854d3d88d12299"
+          "checksumValue": "10b858dc911eac805b8605beae1d3ff2096464068caa7d71dc102fa77c9350b4841a8ccc2bfe4f4fa59374182c76f26ac309afecc01034ec9d7d86ef2b55607f"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/brace-expansion@5.0.12"
+          "referenceLocator": "pkg:npm/brace-expansion@5.1.2"
+        }
+      ]
+    },
+    {
+      "name": "minimatch",
+      "SPDXID": "SPDXRef-Package-eb3b5e899aa3e92e209b",
+      "versionInfo": "11.0.10",
+      "downloadLocation": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "NOASSERTION",
+      "primaryPackagePurpose": "LIBRARY",
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "2f7fdc8e143913a95fb74542a7fda63b721cef8467bad2b2debcfb886c29ffac3584a70edbada0dab6df69c172c3a7818a0e4e748d27bb93e9b80d3f590b3d4f"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/minimatch@11.0.10"
+        }
+      ]
+    },
+    {
+      "name": "semver",
+      "SPDXID": "SPDXRef-Package-cf6fd96d52826df76efc",
+      "versionInfo": "7.8.6",
+      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "NOASSERTION",
+      "primaryPackagePurpose": "LIBRARY",
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f65a52494e0c972de6aedaeec0bb3578b2bafa0cdbcea78117044d8c88c4fbd2ee0e959d61cb6b4254377a3d489608bb8249e9b134673e82cff03a421ea1c827"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/semver@7.8.6"
+        }
+      ]
+    },
+    {
+      "name": "@typescript-eslint/visitor-keys",
+      "SPDXID": "SPDXRef-Package-6cbeb789a13029749625",
+      "versionInfo": "8.74.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.74.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "primaryPackagePurpose": "LIBRARY",
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "5d26663ad3146d608120cfb604ad77e05c8c1719a5975996da63cb93f3d2c18418cc620f320240a8bf76f54e2a5d58b32efed7ab96fbaf8d7fa3b3a66eec24d2"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/visitor-keys@8.74.0"
         }
       ]
     },
     {
       "name": "eslint-visitor-keys",
-      "SPDXID": "SPDXRef-Package-9c8bab819c5fd1f022a6",
+      "SPDXID": "SPDXRef-Package-a81a181a9cce97237deb",
       "versionInfo": "5.0.1",
       "downloadLocation": "https://registry.npmjs.org/eslint-visitor-keys/-/eslint-visitor-keys-5.0.1.tgz",
       "filesAnalyzed": false,
@@ -2934,54 +3006,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/eslint-visitor-keys@5.0.1"
-        }
-      ]
-    },
-    {
-      "name": "minimatch",
-      "SPDXID": "SPDXRef-Package-477859301b8a4f39aa68",
-      "versionInfo": "10.2.6",
-      "downloadLocation": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BlueOak-1.0.0",
-      "licenseDeclared": "BlueOak-1.0.0",
-      "copyrightText": "NOASSERTION",
-      "primaryPackagePurpose": "LIBRARY",
-      "checksums": [
-        {
-          "algorithm": "SHA512",
-          "checksumValue": "be92d012cf952c2af59d4d015d2d3b99a628170943007d209e042ebadb71230bad0c510c1ead9b957fbcbe98310dd2b72753f08c22627a9efb3a2b536782e5d4"
-        }
-      ],
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/minimatch@10.2.6"
-        }
-      ]
-    },
-    {
-      "name": "semver",
-      "SPDXID": "SPDXRef-Package-cd55a9a7ca22d60ca3ac",
-      "versionInfo": "7.8.5",
-      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "ISC",
-      "licenseDeclared": "ISC",
-      "copyrightText": "NOASSERTION",
-      "primaryPackagePurpose": "LIBRARY",
-      "checksums": [
-        {
-          "algorithm": "SHA512",
-          "checksumValue": "63bfca0ec6fc2e3a28669c1aa86cae94ee8342592c8029dc7211c693eb19218e1206f52870c044147e54af57c8e1d57e26f974c3a723bee71a222e34a6e462a0"
-        }
-      ],
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/semver@7.8.5"
         }
       ]
     },
@@ -3444,8 +3468,8 @@
     {
       "name": "cross-spawn",
       "SPDXID": "SPDXRef-Package-f4a37c705bc95f835531",
-      "versionInfo": "7.0.6",
-      "downloadLocation": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+      "versionInfo": "7.1.2",
+      "downloadLocation": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -3454,14 +3478,14 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc"
+          "checksumValue": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/cross-spawn@7.0.6"
+          "referenceLocator": "pkg:npm/cross-spawn@7.1.2"
         }
       ]
     },
@@ -3972,8 +3996,8 @@
     {
       "name": "fast-uri",
       "SPDXID": "SPDXRef-Package-5852b277bec49b249da4",
-      "versionInfo": "3.1.8",
-      "downloadLocation": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz",
+      "versionInfo": "3.1.9",
+      "downloadLocation": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
@@ -3982,14 +4006,14 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "19932d6544cd4693952040a85f02cd652e7150613e99535b4c1f21ffb4708764c559c05088fcd3832662d39045f543192a42c9bfc5c14494e553bce0f3e65f32"
+          "checksumValue": "852ff45addd86b4e37a0a5ecd2c231acca4a4084d784c2c8ad500a2978b8828cc60bdbfb6115959d7219ce334f4ced3633d05dc4b096a8ad7245780dce257225"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/fast-uri@3.1.8"
+          "referenceLocator": "pkg:npm/fast-uri@3.1.9"
         }
       ]
     },
@@ -5700,8 +5724,8 @@
     {
       "name": "vite",
       "SPDXID": "SPDXRef-Package-bae5313630017d85bcf7",
-      "versionInfo": "7.3.6",
-      "downloadLocation": "https://registry.npmjs.org/vite/-/vite-7.3.6.tgz",
+      "versionInfo": "7.3.8",
+      "downloadLocation": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -5710,14 +5734,14 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "e173fad2ca511a349915fd6a607f9d24890adb39cbdf341f97d2a4395f4c924451ff70e5b34771681b103d396811ce412d758f2fdbec3b1a29c722a83260ee7a"
+          "checksumValue": "ded4e2efc3002a1564f61f986555cc43c3ce9a7789b84f7b4143c05ad260847ce11fb040ca2a90382d8a661d4358eb2efd4481d9c4578739cf07269a6ef6177f"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/vite@7.3.6"
+          "referenceLocator": "pkg:npm/vite@7.3.8"
         }
       ]
     },
@@ -5868,8 +5892,8 @@
     {
       "name": "zod",
       "SPDXID": "SPDXRef-Package-1a876f5989edc75c148d",
-      "versionInfo": "4.4.3",
-      "downloadLocation": "https://registry.npmjs.org/zod/-/zod-4.4.3.tgz",
+      "versionInfo": "4.6.7",
+      "downloadLocation": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -5878,14 +5902,14 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "cad10d163209165d94c1882575eda37215b61f09b818914b0e249759d4eb25004837d15cca9ee7e0387124489634024c575fc1a967d6fe4920ef55037072724d"
+          "checksumValue": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/zod@4.4.3"
+          "referenceLocator": "pkg:npm/zod@4.6.7"
         }
       ]
     },
@@ -6543,22 +6567,22 @@
     {
       "spdxElementId": "SPDXRef-Package-7830372eb7b0fcf67cad",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-9a061e01de82a5bc1a94"
+      "relatedSpdxElement": "SPDXRef-Package-078fb9b800596fe370c2"
     },
     {
       "spdxElementId": "SPDXRef-Package-7830372eb7b0fcf67cad",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-1fe947d79dfd44080c84"
+      "relatedSpdxElement": "SPDXRef-Package-6e8ae313d313f78c5e94"
     },
     {
       "spdxElementId": "SPDXRef-Package-7830372eb7b0fcf67cad",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-045a0a816d8a21c75244"
+      "relatedSpdxElement": "SPDXRef-Package-e875aab86cae9f4593f5"
     },
     {
       "spdxElementId": "SPDXRef-Package-7830372eb7b0fcf67cad",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-93db3e61ca7897d7be17"
+      "relatedSpdxElement": "SPDXRef-Package-6cbeb789a13029749625"
     },
     {
       "spdxElementId": "SPDXRef-Package-7830372eb7b0fcf67cad",
@@ -6576,109 +6600,114 @@
       "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
     },
     {
-      "spdxElementId": "SPDXRef-Package-8dee5f2b0b19f9967f94",
+      "spdxElementId": "SPDXRef-Package-e6414b88d4aac3c35ba4",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-643f65ef549f4e41d83e"
+      "relatedSpdxElement": "SPDXRef-Package-29d371384dbb18fa7034"
     },
     {
-      "spdxElementId": "SPDXRef-Package-8dee5f2b0b19f9967f94",
+      "spdxElementId": "SPDXRef-Package-e6414b88d4aac3c35ba4",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-1fe947d79dfd44080c84"
+      "relatedSpdxElement": "SPDXRef-Package-6e8ae313d313f78c5e94"
     },
     {
-      "spdxElementId": "SPDXRef-Package-8dee5f2b0b19f9967f94",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-e7b40ffca5b4bcaf4a10"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-8dee5f2b0b19f9967f94",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-9a061e01de82a5bc1a94",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-1fe947d79dfd44080c84"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-9a061e01de82a5bc1a94",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-93db3e61ca7897d7be17"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-643f65ef549f4e41d83e",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-8dee5f2b0b19f9967f94"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-643f65ef549f4e41d83e"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-1fe947d79dfd44080c84"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
-      "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-93db3e61ca7897d7be17"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-e6414b88d4aac3c35ba4",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-e7b40ffca5b4bcaf4a10"
     },
     {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-e6414b88d4aac3c35ba4",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-477859301b8a4f39aa68"
+      "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
     },
     {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-078fb9b800596fe370c2",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-cd55a9a7ca22d60ca3ac"
+      "relatedSpdxElement": "SPDXRef-Package-6e8ae313d313f78c5e94"
     },
     {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-078fb9b800596fe370c2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-6cbeb789a13029749625"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-29d371384dbb18fa7034",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-e6414b88d4aac3c35ba4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-29d371384dbb18fa7034"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-6e8ae313d313f78c5e94"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-6cbeb789a13029749625"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-e7b40ffca5b4bcaf4a10"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-eb3b5e899aa3e92e209b"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-cf6fd96d52826df76efc"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-e2eef8d8e7761c0b3dc3"
     },
     {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-c06c7b4aea217f6e47a6"
     },
     {
-      "spdxElementId": "SPDXRef-Package-045a0a816d8a21c75244",
+      "spdxElementId": "SPDXRef-Package-e875aab86cae9f4593f5",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-ab4a5bf0e7e19f5090e0"
     },
     {
-      "spdxElementId": "SPDXRef-Package-93db3e61ca7897d7be17",
+      "spdxElementId": "SPDXRef-Package-b64b6a1b9eedd170d194",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-1fe947d79dfd44080c84"
+      "relatedSpdxElement": "SPDXRef-Package-cc602a4e205f00907aa1"
     },
     {
-      "spdxElementId": "SPDXRef-Package-93db3e61ca7897d7be17",
+      "spdxElementId": "SPDXRef-Package-eb3b5e899aa3e92e209b",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-9c8bab819c5fd1f022a6"
+      "relatedSpdxElement": "SPDXRef-Package-1554dc7e806a4c4f0955"
     },
     {
-      "spdxElementId": "SPDXRef-Package-0526240db6543d517027",
+      "spdxElementId": "SPDXRef-Package-eb3b5e899aa3e92e209b",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-42de0334a93bd1963bf3"
+      "relatedSpdxElement": "SPDXRef-Package-b64b6a1b9eedd170d194"
     },
     {
-      "spdxElementId": "SPDXRef-Package-477859301b8a4f39aa68",
+      "spdxElementId": "SPDXRef-Package-6cbeb789a13029749625",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-0526240db6543d517027"
+      "relatedSpdxElement": "SPDXRef-Package-6e8ae313d313f78c5e94"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-6cbeb789a13029749625",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-a81a181a9cce97237deb"
     },
     {
       "spdxElementId": "SPDXRef-Package-62fcf17c74e624b555f1",

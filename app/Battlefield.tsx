@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { fitWakeToWater, updateOceanSurface } from "./maritimeArt";
+import { createPlotCamera, createPlotNavigation, type PlotViewMemory } from "./plotNavigation";
 import {
   BATTLEFIELD_PALETTES,
   buildSceneContents,
@@ -32,7 +33,7 @@ import { cloudCoverPhrase } from "./weatherPresentation";
 import { createWildlifePlan, describeWildlifeForView, wildlifeForView, wildlifeReactionMessage, type VisibleWildlife } from "./wildlife";
 import { attachDreamEmission, createDreamEmissionProfile, detachDreamEmission, DREAM_EMISSION_LIMITS, setDreamEmissionMovement, updateDreamEmission } from "./dreamEmission";
 import { createFormationPlan, reconcileFormationMotion, sampleFormationMotion, type FormationMotionState, type FormationSample, type FormationUnit } from "./formation";
-import { applyFormationPose, formationFrameDistance, formationUnitForView } from "./formationScene";
+import { applyFormationPose, formationUnitForView } from "./formationScene";
 import { createFormationEffects, updateFormationEffects } from "./formationEffects";
 import { formationMotionProfile } from "./propulsion";
 import { DreamGlowRenderer } from "./dreamGlowRenderer";
@@ -61,12 +62,9 @@ import {
   getCelestialProminence,
   getSkyVisibility,
   getSubsurfaceLifeProfile,
-  headingToCompass,
   nextViewLayer,
   stableSeed,
-  VIEW_CONFIG,
   VIEW_LAYERS,
-  viewTelemetryFromDirection,
   type ViewLayer,
 } from "./viewModel";
 
@@ -101,11 +99,6 @@ type Props = {
   disclosedContacts?: readonly DisclosedContactEstimate[];
   visualActive?: boolean;
   currentPhaseContentActive?: boolean;
-};
-
-type ViewPose = {
-  position: [number, number, number];
-  target: [number, number, number];
 };
 
 type HudDisclosure = "plot" | "celestial" | "environment" | "contacts";
@@ -191,13 +184,17 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   const rendererContextLostHandler = useRef<((event: Event) => void) | null>(null);
   const rendererContextRestoredHandler = useRef<(() => void) | null>(null);
   const rendererUnavailable = useRef(false);
-  const viewPoses = useRef<Partial<Record<ViewLayer, ViewPose>>>({});
+  const viewMemory = useRef<PlotViewMemory>({ views: {} });
+  const framingArea = useRef<HTMLDivElement>(null);
+  const fallbackScene = useRef<HTMLDivElement>(null);
+  const focusShip = useRef<(() => void) | null>(null);
   const formationMotion = useRef<{ exerciseId: number; state: FormationMotionState } | null>(null);
   const presentationElapsed = useRef(0);
-  const framedFormation = useRef<Partial<Record<ViewLayer, string>>>({});
   const [viewLayer, setViewLayer] = useState<ViewLayer>("surface");
   const [viewTelemetry, setViewTelemetry] = useState({ heading: 0, elevation: 0, direction: "N", distance: 0 });
   const [keyboardTelemetry, setKeyboardTelemetry] = useState("");
+  const plotMenuButton = useRef<HTMLButtonElement>(null);
+  const [plotMenuOpen, setPlotMenuOpen] = useState(false);
   const [hudDisclosureState, setHudDisclosureState] = useState<HudDisclosureState>({ identity: "", disclosure: null });
   const [wildlifeReaction, setWildlifeReaction] = useState({ memberId: "", message: "", nonce: 0 });
   const [starfieldSeed] = useState(() => {
@@ -212,6 +209,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     lowSignatureFleet: displayedLowSignatureFleet, lowSignatureAircraft: displayedLowSignatureAircraft,
   } = useDebouncedVisualRoster({ fleet, airWing, lowSignatureFleet, lowSignatureAircraft });
   const formationPlan = useMemo(() => createFormationPlan(displayedFleet, displayedAirWing), [displayedFleet, displayedAirWing]);
+  const canFocusShip = formationPlan.some(unit => unit.domain !== "air" && unit.domain === viewLayer);
   const fallbackFleet = formationPlan.filter((unit) => unit.domain !== "air" && viewLayer !== "stars" && (viewLayer !== "subsurface" || unit.domain === "subsurface"));
   const fallbackAircraft = formationPlan.filter((unit) => unit.domain === "air" && viewLayer !== "subsurface" && viewLayer !== "stars");
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
@@ -368,18 +366,32 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
         : current);
   };
 
+  const closePlotMenu = () => {
+    setPlotMenuOpen(false);
+    setHudDisclosureState({ identity: hudDisclosureIdentity, disclosure: null });
+  };
+
+  const chooseLayer = useCallback((next: ViewLayer) => {
+    setPlotMenuOpen(false);
+    setHudDisclosureState({ identity: "", disclosure: null });
+    host.current?.focus({ preventScroll: true });
+    if (next === viewLayer) return;
+    setViewLayer(next);
+    const count = contactsForView(contactPlan, next).length;
+    setKeyboardTelemetry(`View layer changed to ${next}. ${describeContactState(contactDomainForView(next), count)}`);
+  }, [viewLayer, contactPlan, setPlotMenuOpen, setHudDisclosureState, setViewLayer, setKeyboardTelemetry]);
+
   useEffect(() => {
     if (!visualActive) return;
     if (!host.current || !celestial || !activeBody || !celestialProminence) return;
     const container = host.current;
     const colors = BATTLEFIELD_PALETTES[theme][time];
-    const viewConfig = VIEW_CONFIG[viewLayer];
-    const poses = viewPoses.current;
+    if (!framingArea.current || !fallbackScene.current) return;
+    const fallback = fallbackScene.current;
     let lastPresentationFrame: number | null = null;
     const previousFormation = formationMotion.current?.exerciseId === exerciseId ? formationMotion.current.state : undefined;
     const motionState = reconcileFormationMotion(previousFormation, formationPlan, presentationElapsed.current, reducedMotion);
     formationMotion.current = { exerciseId, state: motionState };
-    const rosterIdentity = `${exerciseId}:${formationPlan.map((unit) => unit.key).join("|")}`;
     const scene = new THREE.Scene();
     const sceneColor = viewLayer === "stars"
       ? (theme === "dark" ? 0x292b4b : 0x515878)
@@ -394,17 +406,18 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     // The celestial canopy spans genuinely distinct near-to-far shells. Keep
     // the complete 404-unit background inside the camera without moving any
     // tactical foreground geometry or changing its perspective.
-    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 450);
-    const savedPose = poses[viewLayer];
-    camera.position.fromArray(savedPose?.position || viewConfig.camera);
-    const initialTarget = new THREE.Vector3().fromArray(savedPose?.target || viewConfig.target);
-    camera.lookAt(initialTarget);
-    const initialDirection = initialTarget.clone().sub(camera.position).normalize();
-    const initialAngles = viewTelemetryFromDirection(initialDirection.x, initialDirection.y, initialDirection.z);
-    const initialDistance = Math.round(camera.position.distanceTo(initialTarget) * 10) / 10;
-    setViewTelemetry({ ...initialAngles, distance: initialDistance });
-
-    if (rendererUnavailable.current) return;
+    const camera = createPlotCamera(container.clientWidth, container.clientHeight);
+    let renderReducedFrame = () => {};
+    const navigation = createPlotNavigation({ container, framingArea: framingArea.current, fallback, camera,
+      layer: viewLayer, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
+      onLayerStep: direction => chooseLayer(nextViewLayer(viewLayer, direction)),
+      elapsed: () => presentationElapsed.current, onStillFrame: () => renderReducedFrame(), onKey: setKeyboardTelemetry,
+      onTelemetry: (next) => setViewTelemetry((current) => current.heading === next.heading
+        && current.elevation === next.elevation && current.distance === next.distance ? current : next),
+    });
+    focusShip.current = navigation.focus;
+    const disposeNavigation = () => { focusShip.current = null; navigation.dispose(); };
+    if (rendererUnavailable.current) return disposeNavigation;
     let renderer = rendererRef.current;
     if (!renderer) {
       const renderCanvas = document.createElement("canvas");
@@ -414,14 +427,14 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       if (!renderingContext) {
         rendererUnavailable.current = true;
         setDatasetIfChanged(container, "webgl", "unavailable");
-        return;
+        return disposeNavigation;
       }
       try {
         renderer = new THREE.WebGLRenderer({ canvas: renderCanvas, context: renderingContext, antialias: true, alpha: false });
       } catch {
         rendererUnavailable.current = true;
         setDatasetIfChanged(container, "webgl", "unavailable");
-        return;
+        return disposeNavigation;
       }
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
       renderer.shadowMap.enabled = false;
@@ -454,6 +467,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     const markContextUnavailable = () => {
       lastPresentationFrame = null;
       contextLost = true;
+      navigation.connect(fallback);
       setDatasetIfChanged(container, "webgl", "unavailable");
       delete container.dataset.renderedLayer;
       delete container.dataset.renderedTheme;
@@ -464,6 +478,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     };
     const onWebGLContextRestored = () => {
       contextLost = false;
+      navigation.connect(renderer.domElement);
       setDatasetIfChanged(container, "webgl", "initializing");
       renderAfterContextRestore();
     };
@@ -473,73 +488,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     // produced its first successful WebGL frame.
     setDatasetIfChanged(container, "webgl", contextLost ? "unavailable" : "initializing");
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !reducedMotion;
-    controls.enablePan = false;
-    controls.minDistance = viewConfig.minDistance;
-    controls.maxDistance = Math.max(viewConfig.maxDistance, camera.position.distanceTo(initialTarget) * 1.2);
-    controls.minPolarAngle = viewConfig.minPolarAngle;
-    controls.maxPolarAngle = viewConfig.maxPolarAngle;
-    controls.minAzimuthAngle = -Math.PI * 0.99;
-    controls.maxAzimuthAngle = Math.PI * 0.99;
-    controls.target.copy(initialTarget);
-    const fitFormation = () => {
-      const distance = formationFrameDistance(camera, controls.target, motionState, presentationElapsed.current, viewLayer);
-      controls.maxDistance = Math.max(viewConfig.maxDistance, distance * 1.2);
-      camera.position.sub(controls.target).setLength(distance).add(controls.target);
-      camera.lookAt(controls.target);
-    };
-    if (framedFormation.current[viewLayer] !== rosterIdentity) {
-      fitFormation();
-      framedFormation.current[viewLayer] = rosterIdentity;
-    }
-
-    let renderReducedFrame = () => {};
-    const updateViewTelemetry = () => {
-      const direction = camera.getWorldDirection(new THREE.Vector3());
-      const angles = viewTelemetryFromDirection(direction.x, direction.y, direction.z);
-      const distance = Math.round(camera.position.distanceTo(controls.target) * 10) / 10;
-      setViewTelemetry((current) => (
-        current.heading === angles.heading
-          && current.elevation === angles.elevation
-          && current.direction === angles.direction
-          && current.distance === distance
-          ? current
-          : { ...angles, distance }
-      ));
-    };
-    const onControlsChange = () => {
-      updateViewTelemetry();
-      renderReducedFrame();
-    };
-    controls.addEventListener("change", onControlsChange);
-    controls.update();
-    updateViewTelemetry();
-    const onPlotKeyDown = (event: KeyboardEvent) => {
-      // Let the React fallback keyboard path own unavailable-context input so
-      // telemetry is not advanced once here and a second time by the fallback.
-      if (contextLost || renderer.getContext().isContextLost()) return;
-      const supported = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "_"].includes(event.key);
-      if (!supported) return;
-      event.preventDefault();
-      const offset = camera.position.clone().sub(controls.target);
-      const spherical = new THREE.Spherical().setFromVector3(offset);
-      if (event.key === "ArrowLeft") spherical.theta -= 0.12;
-      if (event.key === "ArrowRight") spherical.theta += 0.12;
-      if (event.key === "ArrowUp") spherical.phi = Math.max(controls.minPolarAngle, spherical.phi - 0.08);
-      if (event.key === "ArrowDown") spherical.phi = Math.min(controls.maxPolarAngle, spherical.phi + 0.08);
-      if (event.key === "+" || event.key === "=") spherical.radius = Math.max(controls.minDistance, spherical.radius - 1.5);
-      if (event.key === "-" || event.key === "_") spherical.radius = Math.min(controls.maxDistance, spherical.radius + 1.5);
-      camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
-      camera.lookAt(controls.target);
-      controls.update();
-      updateViewTelemetry();
-      const updatedDirection = camera.getWorldDirection(new THREE.Vector3());
-      const updatedAngles = viewTelemetryFromDirection(updatedDirection.x, updatedDirection.y, updatedDirection.z);
-      const updatedDistance = Math.round(camera.position.distanceTo(controls.target) * 10) / 10;
-      setKeyboardTelemetry(`View ${updatedAngles.heading} degrees ${updatedAngles.direction}, elevation ${updatedAngles.elevation} degrees, range ${updatedDistance.toFixed(1)}.`);
-    };
-    container.addEventListener("keydown", onPlotKeyDown);
+    navigation.connect(contextLost ? fallback : renderer.domElement);
 
     const hemi = new THREE.HemisphereLight(
       viewLayer === "stars" ? 0x9c98c8 : viewLayer === "subsurface" ? 0x4d8190 : colors[1],
@@ -590,6 +539,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       skyCanopy,
       water,
       waterGeometry,
+      crestClock,
       foamMesh,
       auroraEngine,
       underseaSilt,
@@ -688,7 +638,10 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       if (event.pointerId !== pointerStart.id || Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 7) return;
       pointerStart.id = -1;
       const animal = pickWildlife(event.clientX, event.clientY);
-      if (animal) announceWildlifeReaction(animal);
+      if (animal) {
+        event.preventDefault();
+        announceWildlifeReaction(animal);
+      }
     };
     const onWildlifePointerMove = (event: PointerEvent) => {
       if (event.buttons) return;
@@ -744,10 +697,6 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
           ship.position.y = ship.userData.baseY + waveHeight;
           ship.rotation.x = Math.atan(-slope.y) * 0.32;
           ship.rotation.z = Math.atan(slope.x) * 0.38;
-          const wake = ship.userData.wake as THREE.Mesh | undefined;
-          if (wake && wake.material instanceof THREE.MeshBasicMaterial) {
-            wake.material.opacity = 0.2 + wavePlan.whitecapFraction * 0.24;
-          }
         } else {
           ship.position.y = ship.userData.baseY + (reducedMotion ? 0 : Math.sin(elapsed * 0.72 + index) * 0.035);
         }
@@ -782,24 +731,12 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       }
       updateStarfield(starfield, elapsed, reducedMotion, camera.position);
       if (water.visible) {
-        const wavePositions = waterGeometry.attributes.position as THREE.BufferAttribute;
-        const waveColors = waterGeometry.attributes.color as THREE.BufferAttribute;
-        for (let index = 0; index < wavePositions.count; index++) {
-          const x = wavePositions.getX(index); const y = wavePositions.getY(index);
-          const height = sampleWaveField(wavePlan, x, y, motionTime);
-          const ratio = Math.max(-1, Math.min(1, height / Math.max(0.08, wavePlan.peakToTrough * 0.5)));
-          const crest = Math.max(0, ratio) * 0.48;
-          const trough = 1 + Math.min(0, ratio) * 0.25;
-          wavePositions.setZ(index, height);
-          waveColors.setXYZ(
-            index,
-            (waveBaseColor.r + (1 - waveBaseColor.r) * crest) * trough,
-            (waveBaseColor.g + (1 - waveBaseColor.g) * crest) * trough,
-            (waveBaseColor.b + (1 - waveBaseColor.b) * crest) * trough,
-          );
+        updateOceanSurface(waterGeometry, wavePlan, waveBaseColor, motionTime);
+        crestClock.value = motionTime;
+        for (const ship of ships) {
+          const wake = ship.userData.wake as THREE.Mesh | undefined;
+          if (wake) fitWakeToWater(wake, waterGeometry);
         }
-        wavePositions.needsUpdate = true;
-        waveColors.needsUpdate = true;
         if (reducedMotion || elapsed - lastNormalsAt >= 0.45) {
           waterGeometry.computeVertexNormals();
           lastNormalsAt = elapsed;
@@ -823,7 +760,6 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       updateAuroraEngine(auroraEngine, elapsed, reducedMotion);
       if (sunDisk) sunDisk.position.copy(camera.position).addScaledVector(sunDirection, celestialProminence.distance);
       if (moonDisk) moonDisk.position.copy(camera.position).addScaledVector(moonDirection, celestialProminence.distance);
-      if (!reducedMotion) controls.update();
       camera.updateMatrixWorld();
       let framedCount = 0;
       for (const group of formationSubjects) {
@@ -876,14 +812,9 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       // ResizeObserver also delivers an initial, unchanged-size notification.
       // Reassigning canvas width/height here clears and reallocates its buffer.
       if (sizedWidth === container.clientWidth && sizedHeight === container.clientHeight) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
-      camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
-      fitFormation();
       sizedWidth = container.clientWidth;
       sizedHeight = container.clientHeight;
-      controls.update();
-      updateViewTelemetry();
       renderReducedFrame();
     };
     const observer = new ResizeObserver(resize);
@@ -892,12 +823,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      poses[viewLayer] = {
-        position: camera.position.toArray() as [number, number, number],
-        target: controls.target.toArray() as [number, number, number],
-      };
-      controls.removeEventListener("change", onControlsChange);
-      controls.dispose();
+      disposeNavigation();
       renderer.domElement.removeEventListener("pointerdown", onWildlifePointerDown);
       renderer.domElement.removeEventListener("pointerup", onWildlifePointerUp);
       renderer.domElement.removeEventListener("pointermove", onWildlifePointerMove);
@@ -906,7 +832,6 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       document.removeEventListener("visibilitychange", onVisibilityChange);
       renderer.domElement.style.removeProperty("cursor");
       wildlifeReactRef.current = () => {};
-      container.removeEventListener("keydown", onPlotKeyDown);
       if (container.dataset.renderedLayer === viewLayer) {
         delete container.dataset.renderedLayer;
         delete container.dataset.renderedTheme;
@@ -931,7 +856,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       });
       renderer.renderLists.dispose();
     };
-  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewLayer, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive]);
+  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewLayer, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive, chooseLayer]);
 
   useEffect(() => () => {
     const renderer = rendererRef.current;
@@ -958,38 +883,9 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   }, []);
 
   const onLayerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "PageUp" || event.key === "PageDown") {
-      event.preventDefault();
-      const nextLayer = nextViewLayer(viewLayer, event.key === "PageUp" ? -1 : 1);
-      setViewLayer(nextLayer);
-      if (nextLayer !== viewLayer) {
-        const nextDomain = contactDomainForView(nextLayer);
-        const nextContactCount = contactsForView(contactPlan, nextLayer).length;
-        setKeyboardTelemetry(`View layer changed to ${nextLayer}. ${describeContactState(nextDomain, nextContactCount)}`);
-      }
-      return;
-    }
-    if (host.current?.dataset.webgl !== "unavailable") return;
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "_"].includes(event.key)) return;
+    if (event.key !== "PageUp" && event.key !== "PageDown") return;
     event.preventDefault();
-    setViewTelemetry((current) => {
-      const heading = event.key === "ArrowLeft"
-        ? (current.heading + 353) % 360
-        : event.key === "ArrowRight"
-          ? (current.heading + 7) % 360
-          : current.heading;
-      const elevation = event.key === "ArrowUp"
-        ? Math.min(89, current.elevation + 4)
-        : event.key === "ArrowDown"
-          ? Math.max(-89, current.elevation - 4)
-          : current.elevation;
-      const distance = event.key === "+" || event.key === "="
-        ? Math.max(1, current.distance - 1.5)
-        : event.key === "-" || event.key === "_"
-          ? current.distance + 1.5
-          : current.distance;
-      return { heading, elevation, distance, direction: headingToCompass(heading) };
-    });
+    chooseLayer(nextViewLayer(viewLayer, event.key === "PageUp" ? -1 : 1));
   };
 
   const celestialOpticalAppearance = viewLayer === "subsurface"
@@ -1012,6 +908,14 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     <div
       className={`battlefield-canvas layer-${viewLayer}`}
       data-hud-open={openHudDisclosure ?? "none"}
+      data-plot-menu={plotMenuOpen ? "open" : "closed"}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Escape" && plotMenuOpen && plotMenuButton.current?.offsetParent) {
+          event.stopPropagation();
+          closePlotMenu();
+          plotMenuButton.current.focus();
+        }
+      }}
       data-starfield-seed={starfieldPlan.seed}
       data-starfield-stars={starfieldPlan.stars.length}
       data-starfield-near={starfieldPlan.counts.near}
@@ -1087,10 +991,11 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       tabIndex={0}
       aria-label="Interactive three-dimensional tactical plot"
       aria-describedby={`battlefield-state-note sky-model-note environment-visual-note weather-visual-note contact-visual-note wave-visual-note${visibleWildlife.length ? " wildlife-visual-note" : ""}${starfieldPlan.stars.length > 0 || starfieldPlan.nebulae.length > 0 ? " starfield-visual-note" : ""}${auroraVisibleInLayer ? " aurora-visual-note" : ""}${viewLayer === "subsurface" ? " subsurface-optics-note" : ""}`}
-      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - PageUp PageDown"
+      aria-keyshortcuts={`ArrowLeft ArrowRight ArrowUp ArrowDown + - PageUp PageDown${canFocusShip ? " F" : ""}`}
       onKeyDown={onLayerKeyDown}
     >
-      <div className="fallback-scene" aria-hidden="true">
+      <div ref={framingArea} className="plot-framing-area" aria-hidden="true" style={{ position: "absolute", left: "var(--battlefield-safe-left, 0px)", right: "var(--battlefield-safe-right, 0px)", height: 0, pointerEvents: "none" }} />
+      <div ref={fallbackScene} className="fallback-scene" aria-hidden="true">
         {fallbackSkyColors && <div className="fallback-warm-sky" style={{ background: `linear-gradient(180deg, ${fallbackSkyColors.join(", ")})` }} />}
         <div className="fallback-stars">
           {fallbackStarNodes}
@@ -1140,7 +1045,9 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
         <div className="fallback-grid" style={{ transform: `rotateX(64deg) rotateZ(${-viewTelemetry.heading}deg)` }} />
         {climate !== "ocean" && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
         {fallbackFleet.map((unit) => (
-          <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}><span /></i>
+          <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
+            <i className="wake-port" /><i className="wake-starboard" /><span className="hull" /><span className="deck" /><span className="bridge" />
+          </i>
         ))}
         {fallbackAircraft.map((unit) => (
           <i key={unit.key} data-unit-id={unit.key} className={`fallback-aircraft ${ROTORCRAFT.includes(unit.type) ? "rotor" : "wing"}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${49 - unit.position[1] * 3.6 + unit.position[2] * 1.1}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }} />
@@ -1197,19 +1104,30 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
         </div>}
       </div>
 
-      <div className="depth-control" role="group" aria-label="Tactical plot view">
-        {VIEW_LAYERS.map((layer) => (
-          <button key={layer} type="button" aria-pressed={viewLayer === layer} onClick={() => setViewLayer(layer)}>{layer}</button>
-        ))}
-      </div>
-
+      <button
+        ref={plotMenuButton}
+        aria-label="Plot"
+        aria-description={`Current layer: ${viewLayer}`}
+        type="button"
+        className="mobile-plot-menu"
+        aria-expanded={plotMenuOpen}
+        aria-controls={["plot-bearing", "plot-contact-key", "plot-celestial", ...(viewLayer === "stars" || viewLayer === "subsurface" ? ["plot-environment"] : [])].join(" ")}
+        onClick={() => plotMenuOpen ? closePlotMenu() : setPlotMenuOpen(true)}
+      >
+        <small>{viewLayer}</small>Plot
+      </button>
       <details
+        id="plot-bearing"
         className="plot-data-readout"
         open={openHudDisclosure === "plot"}
       >
-        <summary id="tactical-heading" onClick={(event) => { event.preventDefault(); toggleHudDisclosure("plot", openHudDisclosure !== "plot"); }}><span className="hud-label-long">PLOT DATA</span><span className="hud-label-short">PLOT</span><b aria-hidden="true" /></summary>
+        <summary id="tactical-heading" onClick={(event) => { event.preventDefault(); toggleHudDisclosure("plot", openHudDisclosure !== "plot"); }}><span className="hud-label-long">{viewLayer.toUpperCase()} · PLOT</span><span className="hud-label-short">VIEW</span><b aria-hidden="true" /></summary>
         <div className="plot-data-details">
           <strong>SIMULATION GRID N-04</strong>
+          <div className="depth-control" role="group" aria-label="Tactical plot view">
+            {VIEW_LAYERS.map(layer => <button key={layer} type="button" aria-pressed={viewLayer === layer} onClick={() => chooseLayer(layer)}>{layer}</button>)}
+          </div>
+          <p className="plot-gesture-help">Change layers with Shift + scroll, a two-finger swipe up or down, or Page Up / Down.</p>
           <div className="plot-data-telemetry">
             <i aria-hidden="true"><b style={{ transform: `rotate(${viewTelemetry.heading}deg)` }} /></i>
             <div>
@@ -1218,10 +1136,16 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
               <small>ELEVATION {viewTelemetry.elevation >= 0 ? "+" : ""}{viewTelemetry.elevation}° · RANGE {viewTelemetry.distance.toFixed(1)}</small>
             </div>
           </div>
+          {canFocusShip && <button className="plot-focus-action" type="button" onClick={() => {
+            closePlotMenu();
+            host.current?.focus({ preventScroll: true });
+            focusShip.current?.();
+          }}>Focus ship <kbd aria-hidden="true">F</kbd></button>}
         </div>
       </details>
 
       <details
+        id="plot-contact-key"
         className="legend"
         open={openHudDisclosure === "contacts"}
       >
@@ -1251,6 +1175,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
 
       {viewLayer === "stars" && (
         <details
+          id="plot-environment"
           className="environment-readout star-environment-readout"
           open={openHudDisclosure === "environment"}
         >
@@ -1263,6 +1188,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       )}
       {viewLayer === "subsurface" && (
         <details
+          id="plot-environment"
           className="environment-readout life-environment-readout"
           open={openHudDisclosure === "environment"}
         >
@@ -1276,7 +1202,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       <span id="battlefield-state-note" className="visually-hidden">
         {`Viewing ${viewLayer}. Heading ${viewTelemetry.heading} degrees ${viewTelemetry.direction}; elevation ${viewTelemetry.elevation} degrees. ${region}, ${climate}, ${season}, ${time}. Weather: ${storming ? "storming with " : ""}${precipitation === "none" ? cloudCoverPhrase(clouds) : `${atmospherePlan.precipitation.presentation} ${precipitation}`}. Wind travels toward ${windHeading} degrees at ${windSpeed} knots; current travels toward ${currentHeading} degrees at ${currentSpeed} knots; resulting waves travel toward ${wavePlan.travelHeading} degrees.${atmospherePlan.stormLight.visible ? " Static low-poly lightning geometry remains visible with localized, eased, non-flashing cloud-interior light." : ""}${time === "day" ? "" : " Visible selected vessels, submarines, aircraft, and creatures retain crisp native-color silhouettes; supported WebGL rendering spreads their own colors softly into nearby darkness. Decorative modulation is disabled with reduced motion."}${auroraVisibleInLayer ? " Aurora is visible and described separately." : ""}${viewLayer === "stars" ? ` Sky conditions: ${skyVisibility.clarity}. The complete crystalline canopy remains present in every Stars view.` : ""}${viewLayer === "subsurface" ? ` ${lifeProfile.solitaryCount} vague solitary environmental forms and ${lifeProfile.schoolCount} small schooling forms appear at ${lifeProfile.depthLabel}.` : ""}`}
       </span>
-      <span id="environment-visual-note" className="visually-hidden">View layers change only through the labelled buttons or Page Up and Page Down keys. Dragging and arrow keys rotate the current view without changing layers.</span>
+      <span id="environment-visual-note" className="visually-hidden">Change layers with Shift and scroll, a vertical two-finger swipe, Page Up and Page Down, or the labelled options in Plot. Drag or use arrow keys on the plot to rotate the current view.{canFocusShip && " Double-click or double-tap the water, or press F on the plot, to frame your ship."}</span>
       <span id="weather-visual-note" className="visually-hidden">{atmospherePlan.description} {time === "day" ? "Dream emission is inactive in daylight." : "Visible vessels, submarines, aircraft, and creatures keep their native faceted cores. Supported WebGL rendering adds shape-derived, short-range colored light with depth and fog attenuation; reduced motion holds the light steady. The non-WebGL fallback preserves readable cores without decorative halos."}</span>
       <span id="contact-visual-note" className="visually-hidden">{contactDescription}</span>
       <span id="wave-visual-note" className="visually-hidden">{wavePlan.description}</span>

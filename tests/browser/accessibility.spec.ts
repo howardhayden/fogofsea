@@ -357,8 +357,7 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   const plot = page.locator(".battlefield-canvas");
   await expect(plot).toBeVisible();
   const starsView = plot.getByRole("button", { name: "stars", exact: true });
-  await starsView.focus();
-  await starsView.press("Space");
+  await expect(starsView).toBeHidden();
 
   const plotDisclosure = page.locator(".plot-data-readout");
   const plotTrigger = plotDisclosure.locator(":scope > summary");
@@ -367,6 +366,18 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   const environmentTrigger = environmentDisclosure.locator(":scope > summary");
   const contactDisclosure = page.locator(".legend");
   const contactTrigger = contactDisclosure.locator(":scope > summary");
+
+  const plotMenu = plot.getByRole("button", { name: "Plot", exact: true });
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "false");
+  await expect(plotTrigger).toBeHidden();
+  await expect(page.getByRole("group", { name: "Time of day" })).toBeVisible();
+  await plotMenu.press("Enter");
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "true");
+
+  await plotTrigger.press("Enter");
+  await starsView.press("Space");
+  await expect(plot).toBeFocused();
+  if (await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.press("Enter");
 
   for (const trigger of [plotTrigger, skyTrigger, environmentTrigger, contactTrigger]) {
     await expect(trigger).toHaveAccessibleName(/\S+/);
@@ -419,6 +430,12 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   await contactTrigger.press("Enter");
   await expect(contactDisclosure).not.toHaveAttribute("open", "");
   await expect(plot).toHaveAttribute("data-hud-open", "none");
+  await contactTrigger.press("Enter");
+  await contactTrigger.press("Escape");
+  await expect(plotMenu).toBeFocused();
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "false");
+  await expect(contactTrigger).toBeHidden();
+  await expect(page.getByRole("group", { name: "Tactical plot view" })).toBeHidden();
   await expectSemanticDom(page, "compact tactical disclosures");
 });
 

@@ -1,3 +1,4 @@
+import { selectPlotLayer } from "./helpers/plot";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { captureStarfieldPixels } from "./starfieldPixels";
@@ -74,6 +75,7 @@ async function openForceDesign(page: Page) {
   await page.locator("#strategic-partner-theory").selectOption("clausewitz");
   await page.locator("#strategic-guardrail").selectOption("escalation");
   await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN", exact: true }).click();
+  await expect(page.locator(".force-panel")).toBeFocused();
 }
 
 async function addUnits(page: Page, name: string, count: number) {
@@ -96,7 +98,7 @@ async function addUnits(page: Page, name: string, count: number) {
   // renderer's 500ms roster debounce to combine a rapid sequence. Pointer
   // stability waits can otherwise force a separate software-GPU rebuild at
   // every increment of a 99-unit boundary fixture.
-  for (let index = 0; index < count; index++) await page.keyboard.press("Enter");
+  for (let index = 0; index < count; index++) await add.press("Enter");
 }
 
 async function retain(testInfo: TestInfo, name: string, body: Buffer | string, contentType: string) {
@@ -186,7 +188,7 @@ for (const domain of ["surface", "air"] as const) {
     await addUnits(page, name, 1);
     await expect(page.getByRole("group", { name: `${name}: 99`, exact: true })).toBeVisible();
     await mobileDestination(page, "VISUALIZATION");
-    await page.locator(".depth-control").getByRole("button", { name: domain, exact: true }).click();
+    await selectPlotLayer(page, domain);
     await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
     const { canvas, ids } = await expectRenderedCount(page, domain === "surface" ? 99 : 101);
     const selectedKind = page.locator(domain === "surface" ? ".fallback-ship" : ".fallback-aircraft");
@@ -278,7 +280,7 @@ test("aircraft additions retain identities while rotorcraft settle and fixed win
   await addUnits(page, "Maritime mission helicopter", 1);
   await addUnits(page, "Deck-launched multirole aircraft", 1);
   await mobileDestination(page, "VISUALIZATION");
-  await page.locator(".depth-control").getByRole("button", { name: "air", exact: true }).click();
+  await selectPlotLayer(page, "air");
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
   const firstAir = await expectRenderedCount(page, 5);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -315,7 +317,7 @@ test("submarine additions retain identities and settle in the rendered subsurfac
   await page.getByRole("button", { name: "FLEET", exact: true }).click();
   await addUnits(page, "Air-independent patrol submarine", 2);
   await mobileDestination(page, "VISUALIZATION");
-  await page.locator(".depth-control").getByRole("button", { name: "subsurface", exact: true }).click();
+  await selectPlotLayer(page, "subsurface");
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
   const firstSubsurface = await expectRenderedCount(page, 2);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -346,7 +348,7 @@ test("fixed-wing patrol resumes after reduced-motion changes while rotorcraft ca
   await addUnits(page, "Deck-launched multirole aircraft", 1);
   await addUnits(page, "Maritime mission helicopter", 1);
   await mobileDestination(page, "VISUALIZATION");
-  await page.locator(".depth-control").getByRole("button", { name: "air", exact: true }).click();
+  await selectPlotLayer(page, "air");
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
   const { plot, canvas, ids } = await expectRenderedCount(page, 3);
   await expectSettledDraws(page);

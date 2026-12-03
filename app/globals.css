@@ -273,13 +273,54 @@ button { font: inherit; }
 .fallback-celestial-reflection.moon i { background: #d7eaff; filter: drop-shadow(0 0 5px rgba(194,222,255,.62)); }
 .fallback-celestial-reflection i:nth-child(1){--facet-index:0}.fallback-celestial-reflection i:nth-child(2){--facet-index:1}.fallback-celestial-reflection i:nth-child(3){--facet-index:2}.fallback-celestial-reflection i:nth-child(4){--facet-index:3}.fallback-celestial-reflection i:nth-child(5){--facet-index:4}
 .fallback-grid { display: none; position: absolute; left: -24%; right: -24%; bottom: -34%; height: 97%; transform: rotateX(64deg); transform-origin: center top; }
-.fallback-ship { position: absolute; width: 54px; height: 13px; z-index: 3; transform: rotate(-12deg); background: #b5c2bf; clip-path: polygon(0 21%, 90% 0, 100% 74%, 78% 100%, 12% 90%); filter: drop-shadow(7px 11px 6px rgba(10,23,31,0.32)); }
-.fallback-ship::before { content: ""; position: absolute; left: 20px; top: -8px; width: 16px; height: 9px; background: #c5ceca; clip-path: polygon(18% 0, 78% 0, 100% 100%, 0 100%); }
-.fallback-ship::after { content: ""; position: absolute; inset: -13px; border: 1px solid rgba(165,217,205,0.58); border-radius: 50%; transform: rotate(12deg) scaleY(0.45); }
-.fallback-ship span { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 9px var(--accent); }
-.fallback-fleet-aviation-ship, .fallback-short-deck-aviation-ship, .fallback-expeditionary-aviation-dock, .fallback-uncrewed-aviation-ship { width: 88px; height: 17px; }
-.fallback-fleet-aviation-ship::before, .fallback-short-deck-aviation-ship::before, .fallback-expeditionary-aviation-dock::before, .fallback-uncrewed-aviation-ship::before { left: 60px; top: -10px; width: 11px; height: 11px; }
-.fallback-air-independent-submarine, .fallback-long-endurance-submarine { background: #3f5660; width: 43px; border-radius: 50%; }
+.fallback-ship {
+  --hull-paint: #6f8992;
+  --deck-paint: #485f6b;
+  --bridge-paint: #d9e4dd;
+  --wake-paint: rgba(224, 246, 239, .65);
+  position: absolute; width: 59px; height: 19px; z-index: 4; pointer-events: none;
+}
+.fallback-ship .hull, .fallback-ship .deck, .fallback-ship .bridge,
+.fallback-ship .wake-port, .fallback-ship .wake-starboard { position: absolute; display: block; }
+.fallback-ship .hull {
+  inset: 15% 0 0;
+  clip-path: polygon(0 24%, 12% 1%, 62% 3%, 84% 16%, 100% 48%, 77% 81%, 59% 98%, 9% 97%, 0 78%);
+  background: linear-gradient(176deg, #c0cccc 0 24%, var(--hull-paint) 30% 60%, #3a575e 69% 100%);
+}
+.fallback-ship .deck {
+  inset: 12% 3% 20% 1%;
+  clip-path: polygon(0 25%, 14% 3%, 61% 4%, 82% 19%, 100% 53%, 78% 83%, 58% 99%, 7% 95%, 0 79%);
+  background: var(--deck-paint);
+}
+.fallback-ship .bridge {
+  left: 42%; top: 3%; width: 26%; height: 51%;
+  clip-path: polygon(6% 15%, 65% 0, 91% 17%, 100% 75%, 68% 100%, 0 83%);
+  background: linear-gradient(171deg, var(--bridge-paint) 0 41%, #2f454f 42% 63%, #96aaa8 64%);
+}
+.fallback-ship .wake-port, .fallback-ship .wake-starboard {
+  right: 98%; top: 43%; width: 100%; height: 11%; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, transparent, var(--wake-paint));
+  clip-path: polygon(0 63%, 12% 34%, 18% 72%, 27% 23%, 34% 54%, 51% 5%, 62% 40%, 82% 3%, 100% 40%, 100% 95%, 75% 77%, 58% 98%, 46% 58%, 31% 97%, 17% 88%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 12%, transparent 13% 16%);
+}
+.fallback-ship .wake-port { transform: rotate(13deg); }
+.fallback-ship .wake-starboard { top: 64%; transform: rotate(-14deg); }
+.fallback-ship.ship-aviation-core { width: 84px; height: 27px; }
+.ship-aviation-core .deck {
+  inset: 1% 0 18%;
+  clip-path: polygon(0 15%, 13% 0, 85% 0, 99% 17%, 100% 69%, 78% 77%, 62% 77%, 49% 100%, 6% 100%, 0 83%);
+  background:
+    repeating-linear-gradient(90deg, #e9d393 0 5px, transparent 5px 10px) 50% 36% / 83% 1px no-repeat,
+    linear-gradient(0deg, transparent 47%, #aebebc 48% 53%, transparent 54% 80%, #aebebc 81% 86%, transparent 87%),
+    var(--deck-paint);
+}
+.ship-aviation-core .bridge { left: 54%; top: 56%; width: 20%; height: 27%; }
+.ship-support-core .bridge { left: 62%; }
+.ship-undersea-screen { width: 49px; height: 14px; }
+.ship-undersea-screen .hull { border-radius: 50%; clip-path: none; background: linear-gradient(#8fa8ab 0, #53727a 36%, #304956 83%); }
+.ship-undersea-screen .deck, .ship-undersea-screen .wake-port, .ship-undersea-screen .wake-starboard { display: none; }
+.ship-undersea-screen .bridge { width: 17%; top: 0; left: 54%; }
+[data-time="night"] .fallback-ship { --hull-paint: #708394; --deck-paint: #46566b; --bridge-paint: #adbdc5; --wake-paint: rgba(133, 169, 181, .47); }
 .fallback-aircraft { position: absolute; z-index: 3; width: 33px; height: 22px; opacity: .78; transform: rotate(-9deg); filter: drop-shadow(4px 6px 5px rgba(10,23,31,.28)); }
 .fallback-aircraft.wing { background: #c4d1cc; clip-path: polygon(0 47%, 37% 35%, 46% 0, 55% 0, 63% 35%, 100% 47%, 100% 57%, 59% 57%, 55% 100%, 45% 100%, 41% 57%, 0 57%); }
 .fallback-aircraft.rotor::before, .fallback-aircraft.rotor::after { content: ""; position: absolute; background: #c4d1cc; }
@@ -487,186 +528,18 @@ button { font: inherit; }
   100% { transform: translate3d(var(--cloud-drift-x), .2%, 0) scale(.99, 1.025); clip-path: polygon(0 68%, 12% 56%, 26% 45%, 32% 28%, 44% 8%, 57% 5%, 67% 32%, 72% 45%, 88% 58%, 100% 69%, 92% 94%, 70% 84%, 51% 98%, 31% 84%, 10% 95%); }
 }
 @keyframes fallback-fog-drift { to { translate: 14% 1.5%; } }
-.layer-stars .fallback-horizon, .layer-stars .fallback-grid, .layer-stars .fallback-ship, .layer-stars .fallback-aircraft, .layer-stars .fallback-dream-halo, .layer-stars .fallback-contact, .layer-stars .fallback-weather, .layer-stars .ice-floe { display: none; }
-.layer-air .fallback-ship { opacity: .2; }
-.layer-air .fallback-dream-halo.ship { --dream-view: .2; }
-.layer-air .fallback-aircraft { opacity: .95; }
-.layer-sky .fallback-scene { background: linear-gradient(180deg, #203747 0%, #426477 58%, #567e89 78%, #284e5f 79%, #203f4f 100%); }
-.theme-light .layer-sky .fallback-scene { background: linear-gradient(180deg, #aecbd0 0%, #c7dedd 58%, #dfebe6 78%, #74a6ad 79%, #5e8f99 100%); }
-.layer-sky .fallback-horizon { top: 78%; }
-.layer-sky .fallback-ship { opacity: .1; }
-.layer-sky .fallback-dream-halo.ship { --dream-view: .1; }
-.layer-sky .fallback-aircraft { opacity: .62; }
-.layer-sky .fallback-dream-halo.aircraft { --dream-view: .62; }
-.layer-sky .fallback-grid { display: none; }
-.layer-surface .fallback-aircraft { opacity: .3; }
-.layer-surface .fallback-dream-halo.aircraft { --dream-view: .3; }
-.layer-surface .fallback-air-independent-submarine, .layer-surface .fallback-long-endurance-submarine { opacity: .34; }
-.layer-surface .fallback-dream-halo.submarine { --dream-view: .34; }
-.layer-subsurface .fallback-ship { opacity: .16; }
-.layer-subsurface .fallback-dream-halo { display: none; }
-.layer-subsurface .fallback-dream-halo.submarine { display: block; --dream-view: 1; }
-.layer-subsurface .fallback-air-independent-submarine, .layer-subsurface .fallback-long-endurance-submarine { opacity: 1; filter: drop-shadow(0 0 12px rgba(157,214,204,.45)); }
-.layer-subsurface .fallback-aircraft { opacity: .1; }
-.layer-subsurface .fallback-scene { background: linear-gradient(180deg, #406d76 0%, #224d5b 18%, #133846 64%, #0d2731 100%); filter: none; }
-.theme-light .layer-subsurface .fallback-scene { background: linear-gradient(180deg, #78a5a7 0%, #5c898f 18%, #3c6973 64%, #31565f 100%); }
-.layer-subsurface .fallback-horizon, .layer-subsurface .fallback-clouds, .layer-subsurface .fallback-fog, .layer-subsurface .fallback-weather, .layer-subsurface .ice-floe, .layer-subsurface .fallback-aurora { display: none; }
-.layer-subsurface .fallback-stars { opacity: .34; clip-path: polygon(24% 0, 76% 0, 93% 37%, 75% 58%, 25% 58%, 7% 37%); filter: saturate(.78) blur(.15px); }
-.layer-subsurface .fallback-grid { bottom: -20%; opacity: .5; }
-.layer-subsurface .fallback-sea-life { display: block; }
-.fallback-sea-life i { position: absolute; width: 25px; height: 10px; opacity: .43; background: #9ac0bf; clip-path: polygon(0 50%, 18% 12%, 18% 36%, 78% 4%, 100% 50%, 78% 96%, 18% 64%, 18% 88%); animation: fallback-swim 8s ease-in-out infinite alternate; }
-.fallback-sea-life i.schooling { width: 10px; height: 5px; opacity: .34; animation-duration: 5.5s; }
-.theme-light .fallback-sea-life i { background: #c3d8d3; opacity: .55; }
-@keyframes fallback-swim { to { translate: 42px 5px; } }
-.fallback-wildlife { display: block; pointer-events: none; z-index: 2; }
-.layer-stars .fallback-wildlife { display: none; }
-.fallback-wildlife .wildlife-support {
-  position: absolute;
-  width: 64px;
-  height: 24px;
-  background: #b9d2d1;
-  opacity: .6;
-  clip-path: polygon(8% 24%, 30% 2%, 81% 9%, 100% 50%, 85% 93%, 25% 100%, 0 69%);
+.layer-stars .fallback-horizon, .layer-stars .fallback-grid, .layer-stars .fallback-ship, .layer-stars .fallback-aircraft, .layer-stars .fallback-dream-halo, .layer-stars .fallback-contact, .layer-stars .fallback-weather, .layer-stars .ice-floe {
+  position: absolute; z-index: 3; width: 70px; height: 25px;
+  clip-path: polygon(5% 28%, 34% 3%, 72% 5%, 96% 26%, 100% 57%, 76% 92%, 42% 100%, 8% 78%);
+  background: linear-gradient(113deg, #548995, #80b9bf 53%, #477584);
 }
-.fallback-wildlife i {
-  --wildlife-scale: 1;
-  --wildlife-duration: 22s;
-  --wildlife-delay: 0s;
-  position: absolute;
-  display: block;
-  width: 18px;
-  height: 9px;
-  color: #789fa0;
-  background: currentColor;
-  opacity: .68;
-  transform-origin: 50% 50%;
-  clip-path: polygon(0 48%, 16% 18%, 67% 8%, 100% 42%, 72% 88%, 18% 76%);
-  animation: fallback-wildlife-surface var(--wildlife-duration) cubic-bezier(.42, 0, .35, 1) var(--wildlife-delay) infinite alternate;
-  pointer-events: auto;
-  cursor: pointer;
+.ice-floe::before {
+  content: ""; position: absolute; inset: 0 0 20%;
+  clip-path: polygon(4% 25%, 34% 0, 75% 3%, 98% 31%, 100% 59%, 75% 93%, 44% 100%, 8% 76%);
+  background: linear-gradient(155deg, #ebf4ed 38%, #cee3df 39% 63%, #e2efec 64%);
 }
-.fallback-wildlife i::before,
-.fallback-wildlife i::after { content: ""; position: absolute; display: block; background: currentColor; }
-.fallback-wildlife .wildlife-air { width: 11px; height: 6px; color: #b4c8c4; clip-path: polygon(0 55%, 34% 35%, 50% 2%, 66% 35%, 100% 55%, 66% 72%, 50% 100%, 34% 72%); animation-name: fallback-wildlife-flight; }
-.fallback-wildlife .wildlife-air::before { inset: -80% -110%; background: transparent; border-top: 2px solid currentColor; transform: skewY(-12deg); opacity: .48; }
-.fallback-wildlife .wildlife-penguin { width: 9px; height: 18px; color: #344d53; clip-path: polygon(30% 0, 70% 0, 88% 20%, 81% 63%, 100% 91%, 60% 83%, 50% 100%, 40% 83%, 0 91%, 19% 63%, 12% 20%); }
-.fallback-wildlife .wildlife-penguin::before { inset: 31% 25% 9%; color: #d8e1db; background: currentColor; clip-path: polygon(50% 0, 100% 27%, 82% 100%, 18% 100%, 0 27%); }
-.fallback-wildlife .wildlife-seal { width: 25px; height: 10px; color: #718e91; clip-path: polygon(0 55%, 12% 22%, 68% 7%, 91% 28%, 100% 52%, 86% 82%, 26% 94%); }
-.fallback-wildlife .wildlife-whale { width: 42px; height: 14px; color: #4e7780; opacity: .56; clip-path: polygon(0 50%, 7% 20%, 64% 7%, 89% 27%, 100% 51%, 88% 76%, 59% 95%, 8% 77%); }
-.fallback-wildlife .wildlife-whale::after { left: -8px; top: 2px; width: 13px; height: 12px; clip-path: polygon(0 0, 100% 46%, 0 100%, 34% 51%); }
-.fallback-wildlife .wildlife-dolphin { width: 18px; height: 6px; color: #648e96; }
-.fallback-wildlife .wildlife-dolphin::after { left: -4px; top: 0; width: 7px; height: 6px; clip-path: polygon(0 0, 100% 48%, 0 100%, 32% 50%); }
-.fallback-wildlife .wildlife-dolphin.wildlife-surface { animation-name: fallback-wildlife-dolphin-route; }
-.fallback-wildlife .wildlife-shark { width: 19px; height: 6px; color: #52747b; clip-path: polygon(0 50%, 12% 8%, 15% 36%, 72% 14%, 88% 31%, 100% 50%, 88% 69%, 72% 86%, 15% 64%, 12% 92%); }
-.fallback-wildlife .wildlife-shark::before { left: 46%; top: -4px; width: 5px; height: 5px; clip-path: polygon(0 100%, 44% 0, 100% 100%); }
-.fallback-wildlife .wildlife-shark.wildlife-surface { animation-name: fallback-wildlife-shark-route; }
-.fallback-wildlife .wildlife-ice { animation-name: fallback-wildlife-floe-route; }
-.fallback-wildlife .wildlife-penguin.wildlife-resting {
-  animation-name: fallback-penguin-rest;
-  transform-origin: 50% 72%;
-}
-.fallback-wildlife .wildlife-subsurface { opacity: .5; animation-name: fallback-wildlife-swim; }
-.layer-sky .fallback-wildlife .wildlife-surface,
-.layer-air .fallback-wildlife .wildlife-surface,
-.layer-sky .fallback-wildlife .wildlife-ice,
-.layer-air .fallback-wildlife .wildlife-ice { opacity: .24; scale: .64; }
-.theme-light .fallback-wildlife i { opacity: .62; filter: saturate(.72); }
-.fallback-wildlife i.reacting { animation: fallback-wildlife-happy .86s cubic-bezier(.2, .75, .28, 1) both; }
-.fallback-wildlife .wildlife-penguin.wildlife-resting.reacting {
-  animation: fallback-penguin-puzzled 4.8s cubic-bezier(.36, 0, .24, 1) both;
-}
-.fallback-wildlife .wildlife-penguin.wildlife-resting.reacting::after {
-  top: 18%;
-  left: -3px;
-  width: 4px;
-  height: 11px;
-  border-radius: 80% 10% 80% 10%;
-  transform-origin: 100% 92%;
-  animation: fallback-penguin-scratch 4.8s ease-in-out both;
-}
-@keyframes fallback-wildlife-happy {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0) scale(var(--wildlife-scale)); }
-  34% { transform: translate3d(2px, -12px, 0) rotate(-7deg) scale(var(--wildlife-scale)) scale(1.08); filter: brightness(1.14) saturate(1.08); }
-  68% { transform: translate3d(7px, -3px, 0) rotate(6deg) scale(var(--wildlife-scale)) scale(1.04); }
-}
-.wildlife-keyboard-greet {
-  position: absolute;
-  z-index: 9;
-  left: 50%;
-  bottom: 14px;
-  translate: -50% 180%;
-  opacity: 0;
-  pointer-events: none;
-  padding: 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: linear-gradient(145deg, rgba(255,255,255,.11), transparent 58%), color-mix(in srgb, var(--panel) 86%, transparent);
-  color: var(--text);
-  box-shadow: inset 0 1px var(--glass-rim), 0 8px 22px rgba(3,11,18,.2);
-  backdrop-filter: blur(16px) saturate(1.08);
-  font: 700 9px var(--font-data);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  transition: translate .16s ease, opacity .16s ease;
-}
-.wildlife-keyboard-greet:focus-visible { translate: -50% 0; opacity: 1; pointer-events: auto; outline: 2px solid var(--focus); outline-offset: 2px; }
-@keyframes fallback-wildlife-flight {
-  0% { transform: translate3d(-10px, 3px, 0) scale(var(--wildlife-scale)) scale(.94, 1.04); }
-  43% { transform: translate3d(18px, -7px, 0) scale(var(--wildlife-scale)) scale(1.04, .92); }
-  100% { transform: translate3d(47px, 4px, 0) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-wildlife-surface {
-  0% { transform: translate3d(-5px, 1px, 0) rotate(-1deg) scale(var(--wildlife-scale)); }
-  48% { transform: translate3d(8px, -3px, 0) rotate(1.5deg) scale(var(--wildlife-scale)) scale(1.025); }
-  100% { transform: translate3d(19px, 2px, 0) rotate(-.5deg) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-wildlife-shark-route {
-  0% { transform: translate3d(-42px, 5px, 0) rotate(-2deg) scale(var(--wildlife-scale)); }
-  34% { transform: translate3d(2px, -3px, 0) rotate(1deg) scale(var(--wildlife-scale)); }
-  72% { transform: translate3d(58px, 4px, 0) rotate(-1deg) scale(var(--wildlife-scale)); }
-  100% { transform: translate3d(92px, -2px, 0) rotate(1deg) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-wildlife-dolphin-route {
-  0% { transform: translate3d(-38px, 4px, 0) rotate(-3deg) scale(var(--wildlife-scale)); }
-  24% { transform: translate3d(-4px, -7px, 0) rotate(-10deg) scale(var(--wildlife-scale)); }
-  48% { transform: translate3d(28px, 3px, 0) rotate(4deg) scale(var(--wildlife-scale)); }
-  72% { transform: translate3d(57px, -9px, 0) rotate(-8deg) scale(var(--wildlife-scale)); }
-  100% { transform: translate3d(86px, 2px, 0) rotate(3deg) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-wildlife-floe-route {
-  0% { transform: translate3d(-14px, 1px, 0) rotate(-4deg) scale(var(--wildlife-scale)); }
-  24% { transform: translate3d(-4px, -3px, 0) rotate(4deg) scale(var(--wildlife-scale)) scale(1.02); }
-  52% { transform: translate3d(13px, 0, 0) rotate(-2deg) scale(var(--wildlife-scale)); }
-  76% { transform: translate3d(5px, 3px, 0) rotate(3deg) scale(var(--wildlife-scale)) scale(1.015); }
-  100% { transform: translate3d(-14px, 1px, 0) rotate(-4deg) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-penguin-rest {
-  0%, 100% { transform: translate3d(0, 2px, 0) rotate(-84deg) scale(var(--wildlife-scale)) scale(.99, 1); }
-  50% { transform: translate3d(0, 1px, 0) rotate(-82deg) scale(var(--wildlife-scale)) scale(1.01, .985); }
-}
-@keyframes fallback-penguin-puzzled {
-  0% { transform: translate3d(0, 2px, 0) rotate(-84deg) scale(var(--wildlife-scale)); }
-  18% { transform: translate3d(2px, -1px, 0) rotate(-42deg) scale(var(--wildlife-scale)); }
-  38%, 76% { transform: translate3d(3px, -8px, 0) rotate(0) scale(var(--wildlife-scale)) scale(1.04); }
-  84% { transform: translate3d(2px, -3px, 0) rotate(-36deg) scale(var(--wildlife-scale)); }
-  100% { transform: translate3d(0, 2px, 0) rotate(-84deg) scale(var(--wildlife-scale)); }
-}
-@keyframes fallback-penguin-scratch {
-  0%, 39%, 78%, 100% { opacity: 0; transform: rotate(0); }
-  43%, 51%, 59%, 67%, 75% { opacity: .9; transform: rotate(-118deg); }
-  47%, 55%, 63%, 71% { opacity: .9; transform: rotate(-88deg); }
-}
-@keyframes fallback-wildlife-swim {
-  0% { transform: translate3d(-8px, 3px, 0) scale(var(--wildlife-scale)); }
-  100% { transform: translate3d(34px, -4px, 0) scale(var(--wildlife-scale)) scale(1.02); }
-}
-.fallback-contact { position: absolute; width: 16px; height: 16px; z-index: 3; border: 1px solid rgba(230,160,160,0.72); border-radius: 50%; box-shadow: 0 0 0 7px rgba(230,160,160,0.07), 0 0 20px rgba(230,160,160,0.18); }
-.fallback-contact::after { content: ""; position: absolute; inset: 4px; background: #e6a0a0; }
-.fallback-contact.contact-air::after { clip-path: polygon(50% 0, 62% 36%, 100% 62%, 62% 66%, 50% 100%, 38% 66%, 0 62%, 38% 36%); }
-.fallback-contact.contact-surface::after { clip-path: polygon(6% 50%, 25% 30%, 77% 30%, 96% 50%, 77% 70%, 25% 70%); }
-.fallback-contact.contact-subsurface::after { border-radius: 50%; clip-path: polygon(8% 36%, 30% 18%, 75% 18%, 95% 50%, 75% 82%, 30% 82%, 8% 64%); }
-.ice-floe { position: absolute; z-index: 3; width: 70px; height: 25px; border: 1px solid rgba(232,245,241,0.25); background: rgba(217,237,234,0.17); clip-path: polygon(9% 28%, 42% 4%, 90% 21%, 100% 67%, 64% 100%, 14% 78%); }
-.ice-1{left:6%;top:32%}.ice-2{left:22%;top:60%;transform:scale(.6) rotate(18deg)}.ice-3{left:78%;top:40%;transform:scale(.8)}.ice-4{left:60%;top:72%;transform:scale(1.2)}.ice-5{left:44%;top:28%;transform:scale(.5)}.ice-6{left:12%;top:78%;transform:scale(1.3)}.ice-7{left:88%;top:76%;transform:scale(.6)}.ice-8{left:32%;top:84%;transform:scale(.7)}.ice-9{left:70%;top:18%;transform:scale(.5)}
+[data-time="night"] .ice-floe { filter: brightness(.48) saturate(.65); }
+.ice-1{left:6%;top:43%}.ice-2{left:22%;top:60%;transform:scale(.6) rotate(18deg)}.ice-3{left:78%;top:40%;transform:scale(.8)}.ice-4{left:60%;top:72%;transform:scale(1.2)}.ice-5{left:44%;top:41%;transform:scale(.5)}.ice-6{left:12%;top:78%;transform:scale(1.3)}.ice-7{left:88%;top:76%;transform:scale(.6)}.ice-8{left:32%;top:84%;transform:scale(.7)}.ice-9{left:70%;top:39%;transform:scale(.5)}
 .fallback-weather { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .fallback-weather i { --weather-phase: 0s; --weather-density: 17px; --weather-flake-size: 3px; position: absolute; bottom: -20%; opacity: .46; background-size: var(--weather-density) var(--weather-density); animation: weather-fall 1.8s linear var(--weather-phase) infinite; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 3%, #000 100%); mask-image: linear-gradient(to bottom, transparent, #000 3%, #000 100%); }
 .fallback-weather.rain i { background-image: repeating-linear-gradient(112deg, transparent 0 7px, rgba(211,234,238,.9) 8px 10px, transparent 11px 18px); }
@@ -712,7 +585,24 @@ button { font: inherit; }
 .plot-data-readout summary:focus-visible,
 .legend summary:focus-visible,
 .environment-readout summary:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; }
-.hud-label-short { display: none; }
+.hud-label-short, .mobile-plot-menu { display: none; }
+.mobile-plot-menu {
+  position: absolute;
+  z-index: 6;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--text);
+  font: 700 11px/1.2 var(--font-data);
+  letter-spacing: .055em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.plot-focus-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; width: 100%; margin-top: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: var(--raised); font: 650 12px var(--font-data); cursor: pointer; }
+.plot-focus-action kbd { font: inherit; color: var(--muted); }
+.mobile-plot-menu:focus-visible, .plot-focus-action:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 2px; }
+.mobile-plot-menu:hover, .plot-focus-action:hover { border-color: var(--state-line); }
 .plot-data-details { margin-top: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(145deg, rgba(255, 255, 255, .07), transparent 58%), color-mix(in srgb, var(--panel) 74%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 8px 20px rgba(3, 11, 18, .16); }
 .plot-data-details > strong { display: block; margin-bottom: 8px; color: var(--muted); font: 650 10px var(--font-data); letter-spacing: .07em; }
 .plot-data-telemetry { min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -732,9 +622,11 @@ button { font: inherit; }
 .legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .legend .unknown { background: var(--danger); }
 .legend .objective { background: transparent; border: 1px solid var(--gold); }
-.depth-control { position: absolute; z-index: 6; top: 107px; left: 20px; display: grid; width: 104px; padding: 3px; border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(145deg, rgba(255, 255, 255, .075), transparent 58%), color-mix(in srgb, var(--panel) 68%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 7px 18px rgba(3, 11, 18, .16); backdrop-filter: blur(14px); }
-.depth-control button { min-height: 44px; border: 0; border-left: 2px solid transparent; border-radius: 2px; background: transparent; color: var(--muted); cursor: pointer; text-align: left; text-transform: uppercase; padding: 8px; font: 600 7px var(--font-data); letter-spacing: .09em; }
-.depth-control button[aria-pressed="true"] { border-left-color: var(--state-line); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.depth-control { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(74px, 100%), 1fr)); gap: 3px; margin-bottom: 6px; }
+.depth-control button { min-height: 44px; min-width: 0; padding: 4px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--raised); font: 650 11px var(--font-data); cursor: pointer; }
+.depth-control button[aria-pressed="true"] { border-color: var(--state-line); background: color-mix(in srgb, var(--accent) 17%, var(--raised)); color: var(--text); }
+.plot-gesture-help { margin: 5px 0 9px; color: var(--muted); font-size: 12px; }
+.mobile-plot-menu small { display: block; font: 650 9px/1.1 var(--font-data); color: var(--muted); letter-spacing: .035em; }
 .sky-readout { position: absolute; z-index: 6; top: 107px; right: 20px; width: max-content; max-width: min(490px, calc(100% - 190px)); min-height: 44px; padding: 0; color: var(--text); }
 .sky-readout[data-expanded="true"] { z-index: 9; width: min(490px, calc(100% - 190px)); }
 .sky-readout-toggle { width: 100%; min-width: 132px; min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(145deg, rgba(255, 255, 255, .075), transparent 58%), color-mix(in srgb, var(--panel) 68%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), 0 7px 18px rgba(3, 11, 18, .16); color: var(--text); cursor: pointer; text-align: left; }
@@ -1207,14 +1099,15 @@ details:not([open]) > .legend-items { display: none; }
   .mission-panel, .force-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 0; border-right: 0; }
   .mission-overview, .decision-workflow { display: block; }
   .tactical-panel { min-height: 0; }
-  .force-heading { position: sticky; top: 0; z-index: 4; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* The app bar already keeps the point total in view. Let this section
+     heading leave the scrollport with its content so it cannot cover the recap. */
+  .force-heading { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .roster { max-height: none; }
   .roster-row { min-height: 144px; }
   .plot-topline { left: 12px; right: 12px; gap: 7px; }
   .time-control { margin-left: auto; }
   .plot-data-readout { top: 68px; left: 12px; max-width: calc(100% - 24px); }
   .plot-data-readout[open] { width: min(330px, calc(100% - 24px)); }
-  .depth-control { top: 56px; left: 12px; width: 92px; }
   .environment-readout { top: 56px; right: 12px; max-width: calc(100% - 128px); }
   .environment-readout[open] { width: calc(100% - 128px); }
   .sky-readout { top: auto; right: 12px; bottom: 75px; max-width: calc(100% - 24px); }
@@ -1462,7 +1355,6 @@ details:not([open]) > .legend-items { display: none; }
 .logic-fields textarea,
 .comparison-lab textarea { font-size: 12px; }
 .time-control button { min-width: 44px; min-height: 40px; }
-.depth-control { width: 124px; }
 .sky-readout[data-expanded="true"] { min-height: 72px; }
 .sky-mini { height: 48px; }
 .result-card button { min-height: 40px; padding-left: 13px; padding-right: 13px; }
@@ -1725,7 +1617,7 @@ details:not([open]) > .legend-items { display: none; }
 .credits-grid p, .credits-dialog > p { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .credit-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .credit-links a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font: 700 11px var(--font-data); letter-spacing: .06em; text-decoration: none; }
-.fallback-waves { position: absolute; z-index: 1; inset: 43% -24% -24%; opacity: .52; transform: rotate(var(--wave-heading)); background: repeating-linear-gradient(0deg, transparent 0 20px, color-mix(in srgb, var(--accent) 28%, transparent) 22px 24px, transparent 26px 43px); clip-path: polygon(0 4%, 8% 0, 16% 6%, 25% 1%, 35% 8%, 46% 2%, 58% 9%, 69% 3%, 81% 10%, 91% 4%, 100% 8%, 100% 100%, 0 100%); animation: wave-drift var(--wave-duration, 7s) linear infinite; }
+.fallback-waves { position: absolute; z-index: 1; inset: 43% -24% -24%; opacity: .52; transform: rotate(var(--wave-heading)); background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(212,240,232,.18) 22px, transparent 24px 43px); mask-image: repeating-linear-gradient(104deg, transparent 0, #000 7%, #000 12%, transparent 18%, #000 24%, transparent 29%); clip-path: polygon(0 4%, 8% 0, 16% 6%, 25% 1%, 35% 8%, 46% 2%, 58% 9%, 69% 3%, 81% 10%, 91% 4%, 100% 8%, 100% 100%, 0 100%); animation: wave-drift var(--wave-duration, 7s) linear infinite; }
 .fallback-waves.rain, .fallback-waves.snow { animation-duration: 4.6s; opacity: .56; }
 .fallback-waves.storm { animation-duration: 2.7s; opacity: .68; }
 .fallback-waves i { position: absolute; left: -5%; right: -5%; height: 17%; border-top: 3px solid rgba(242,250,247,calc(.08 + var(--whitecap-opacity) * .72)); clip-path: polygon(0 42%, 8% 25%, 17% 58%, 27% 16%, 38% 67%, 49% 21%, 61% 61%, 72% 13%, 84% 55%, 94% 18%, 100% 44%, 100% 74%, 91% 47%, 82% 82%, 69% 40%, 58% 89%, 46% 43%, 34% 86%, 21% 46%, 10% 78%, 0 59%); filter: drop-shadow(0 2px 3px rgba(237,248,245,.22)); animation: wave-lip calc(var(--wave-duration, 7s) * 1.22) linear infinite; }
@@ -1772,9 +1664,7 @@ details:not([open]) > .legend-items { display: none; }
   }
   .plot-data-readout { left: var(--battlefield-safe-left); max-width: min(330px, var(--battlefield-content-width)); }
   .plot-data-readout[open] { width: min(330px, var(--battlefield-content-width)); }
-  .depth-control,
   .legend { left: var(--battlefield-safe-left); }
-  .depth-control,
   .sky-readout { top: 156px; }
   .sky-readout,
   .environment-readout { right: var(--battlefield-safe-right); }
@@ -1789,7 +1679,28 @@ details:not([open]) > .legend-items { display: none; }
   .legend { bottom: 8px; }
 }
 @media (min-width: 761px) and (max-width: 1023px) {
-  .workspace.phase-command .plot-data-readout,
+  /* Both command panels stay in use while the navigator is open. Fit its
+     controls between them and scroll longer content on short viewports. */
+  .workspace.phase-command .plot-data-readout {
+    left: calc(var(--battlefield-safe-left) - 8px);
+    max-width: min(300px, calc(var(--battlefield-content-width) + 16px));
+  }
+  .workspace.phase-command .plot-data-readout[open] {
+    width: min(300px, calc(var(--battlefield-content-width) + 16px));
+  }
+  .workspace.phase-command .plot-data-readout > summary { min-width: 0; }
+  .workspace.phase-command .plot-data-details {
+    max-height: calc(100dvh - 211px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px;
+  }
+  .workspace.phase-command .depth-control {
+    grid-template-columns: repeat(auto-fit, minmax(min(56px, 100%), 1fr));
+  }
+  .workspace.phase-command .depth-control button:last-child { grid-column: span 2; }
+  .workspace.phase-command .plot-data-details > strong { text-wrap: balance; }
+  .workspace.phase-command .plot-data-telemetry { flex-wrap: wrap; gap: 4px; }
   .workspace.phase-command .sky-readout,
   .workspace.phase-command .environment-readout { display: none; }
 }
@@ -2070,7 +1981,6 @@ button.decision-step-summary { cursor: pointer; }
   .counter { grid-template-columns: 44px 38px 44px; height: 44px; }
   .counter button { min-width: 44px; min-height: 44px; }
   .time-control button { min-height: 44px; }
-  .depth-control { width: 116px; }
   .environment-readout[open] { width: calc(100% - 144px); }
   .kriegsspiel-grid { grid-template-columns: 1fr; }
   .tactical-panel > .kriegsspiel-panel,
@@ -2124,7 +2034,21 @@ button.decision-step-summary { cursor: pointer; }
   .game-shell { grid-template-rows: auto auto minmax(0, 1fr); }
 
   .plot-topline { top: 8px; }
-  .battlefield-canvas { --hud-cell: calc(25% - 9px); }
+  .battlefield-canvas { --hud-cell: calc(25vw - 9px); }
+
+  .mobile-plot-menu {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    top: 12px;
+    left: 12px;
+  }
+  .mobile-plot-menu span { color: var(--accent-strong); font-size: 15px; }
+  .battlefield-canvas[data-plot-menu="closed"] > :is(.plot-data-readout, .legend, .sky-readout, .environment-readout) {
+    display: none;
+  }
 
   /* Every collapsed HUD control is a discrete translucent surface. The
      plot-topline remains a paintless positioning row; only this occupied
@@ -2150,33 +2074,11 @@ button.decision-step-summary { cursor: pointer; }
   .battlefield-canvas .sky-readout { left: calc(25% + 6px); }
   .battlefield-canvas .environment-readout { left: calc(50% + 2px); }
   .battlefield-canvas .legend { left: auto; right: 12px; padding: 0; }
-  /* Keep navigation on an edge instead of stacking five controls over the
-     mobile sky. This preserves the same labelled 44px targets while leaving
-     the central viewing corridor clear. */
-  .battlefield-canvas .depth-control {
-    top: auto;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    width: auto;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .battlefield-canvas .depth-control button {
-    min-width: 0;
-    padding: 4px;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    text-align: center;
-  }
-  .battlefield-canvas .depth-control button[aria-pressed="true"] {
-    border-left-color: transparent;
-    border-bottom-color: var(--state-line);
-  }
   .battlefield-canvas .plot-data-readout summary,
   .battlefield-canvas .environment-readout summary,
   .battlefield-canvas .legend summary,
   .battlefield-canvas .sky-readout-toggle {
-    width: 100%;
+    width: var(--hud-cell);
     min-width: 0;
     min-height: 44px;
     gap: 3px;
@@ -2268,16 +2170,12 @@ button.decision-step-summary { cursor: pointer; }
   .battlefield-canvas .legend-items { gap: 4px 7px; padding: 5px 7px; }
   .battlefield-canvas .legend-items span { gap: 3px; font-size: 8px; line-height: 1.2; }
   .battlefield-canvas .legend-items small { font-size: 7px; line-height: 1.2; }
-  .battlefield-canvas:not([data-hud-open="none"]) .depth-control {
-    visibility: hidden;
-    pointer-events: none;
-  }
+
   .battlefield-canvas:not([data-hud-open="none"]) > .plot-data-readout:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .environment-readout:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .legend:not([open]),
   .battlefield-canvas:not([data-hud-open="none"]) > .sky-readout[data-expanded="false"] {
-    visibility: hidden;
-    pointer-events: none;
+    display: none;
   }
   .sky-readout .sky-mini { display: none; }
 }
@@ -2420,7 +2318,6 @@ button.decision-step-summary { cursor: pointer; }
   .plot-data-details,
   .plot-data-telemetry,
   .plot-data-telemetry > div,
-  .depth-control,
   .sky-readout,
   .sky-readout-toggle,
   .sky-readout-details,
@@ -2513,7 +2410,6 @@ button.decision-step-summary { cursor: pointer; }
 /* Celestial recap and view navigation are occupied HUD surfaces, not
    positioning wrappers. Their geometry may remain specialized, but their
    optical material comes from the same final declaration as the mission pane. */
-.battlefield-canvas .depth-control,
 .battlefield-canvas > .sky-readout[data-expanded] > .sky-readout-toggle,
 .battlefield-canvas > .sky-readout[data-expanded] > .sky-readout-details {
   background-clip: border-box;
@@ -2531,7 +2427,7 @@ button.decision-step-summary { cursor: pointer; }
 .app :is(
   .topbar, .mission-panel, .force-panel,
   .mobile-gamebar, .mobile-disclosure > div,
-  .time-control, .depth-control, .plot-data-readout > summary, .legend > summary,
+  .time-control, .mobile-plot-menu, .plot-data-readout > summary, .legend > summary,
   .sky-readout-toggle, .environment-readout > summary, .plot-data-details,
   .legend-items, .sky-readout-details, .environment-readout-details,
   .save-indicator, .global-tools-menu > nav,
@@ -2787,7 +2683,7 @@ button.decision-step-summary { cursor: pointer; }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .topbar, .mission-panel, .force-panel,
-  .mobile-gamebar, .mobile-disclosure > div, .time-control, .depth-control,
+  .mobile-gamebar, .mobile-disclosure > div, .time-control, .mobile-plot-menu,
   .plot-data-readout > summary, .legend > summary, .sky-readout-toggle,
   .environment-readout > summary, .plot-data-details, .legend-items,
   .sky-readout-details, .environment-readout-details, .save-indicator,
@@ -2810,7 +2706,7 @@ button.decision-step-summary { cursor: pointer; }
   .mission-panel,
   .force-panel,
   .time-control,
-  .depth-control,
+  .mobile-plot-menu,
   .plot-data-readout > summary,
   .plot-data-details,
   .legend > summary,

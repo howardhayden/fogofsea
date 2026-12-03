@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { addCrestDetail, colorIceFaces, createSternWake, createSurfaceHull, updateOceanSurface } from "./maritimeArt";
 import {
   seededRandom,
   stableSeed,
@@ -7,7 +8,6 @@ import {
   type ViewLayer,
 } from "./viewModel";
 import {
-  sampleWaveField,
   type AtmospherePlan,
   type AuroraPlan,
   type CloudMassPlan,
@@ -62,69 +62,35 @@ export function viewLayerSupportsFallingPrecipitation(viewLayer: ViewLayer) {
   return viewLayer !== "subsurface" && viewLayer !== "stars";
 }
 
-function createShip(type: string, color: number) {
+function createShip(type: string, color: number, time: BattlefieldTime) {
   const group = new THREE.Group();
   const submarine = SUBMARINE_TYPES.includes(type);
-  const scale = AVIATION_SHIPS.includes(type) ? 1.6 : submarine ? 0.75 : 1;
-  const nativeColor = new THREE.Color(submarine ? 0x466b72 : color);
-  const raisedColor = nativeColor.clone().lerp(new THREE.Color(0xd2dfdb), submarine ? 0.14 : 0.28);
-  const mastColor = nativeColor.clone().multiplyScalar(0.67);
-  const hull = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.38 * scale, 2.2 * scale, 4, 8),
-    new THREE.MeshStandardMaterial({ color: nativeColor, roughness: 0.72, metalness: 0.18 }),
-  );
-  hull.rotation.z = Math.PI / 2;
-  hull.scale.y = 0.48;
-  group.add(hull);
-
-  if (AVIATION_SHIPS.includes(type)) {
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(3.9, 0.12, 1.02),
-      new THREE.MeshStandardMaterial({ color: raisedColor, roughness: 0.9 }),
-    );
-    deck.position.y = 0.3;
-    group.add(deck);
-    const island = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.42), new THREE.MeshStandardMaterial({ color: raisedColor.clone().lerp(new THREE.Color(0xe0e8e4), 0.2) }));
-    island.position.set(0.55, 0.6, -0.27);
-    group.add(island);
-  } else if (submarine) {
-    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.28), new THREE.MeshStandardMaterial({ color: raisedColor }));
-    sail.position.y = 0.33;
-    group.add(sail);
+  const aviation = AVIATION_SHIPS.includes(type);
+  const scale = aviation ? 1.6 : submarine ? 0.75 : 1;
+  if (submarine) {
+    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 1.41, 4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x486b77, roughness: 0.66, flatShading: true }));
+    hull.rotation.z = Math.PI / 2;
+    hull.scale.x = 0.72;
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.23),
+      new THREE.MeshStandardMaterial({ color: 0x8ca7ad, roughness: 0.76 }));
+    sail.position.set(0.10, 0.32, 0);
+    group.add(hull, sail);
   } else {
-    const superstructure = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.5, 0.6), new THREE.MeshStandardMaterial({ color: raisedColor, roughness: 0.8 }));
-    superstructure.position.set(0.12, 0.46, 0);
-    group.add(superstructure);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.95, 5), new THREE.MeshStandardMaterial({ color: mastColor }));
-    mast.position.set(-0.1, 1.05, 0);
-    group.add(mast);
+    const support = type === "undersea-systems-tender" || type === "autonomous-mine-support-ship";
+    group.add(createSurfaceHull(aviation, support, color, time === "night"));
+    const wake = createSternWake(scale, time === "night");
+    group.add(wake);
+    group.userData.wake = wake;
   }
-
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.62 * scale, 0.67 * scale, 48),
-    new THREE.MeshBasicMaterial({ color: 0x9ccfc6, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+    new THREE.RingGeometry(0.78 * scale, 0.803 * scale, 48),
+    new THREE.MeshBasicMaterial({ color: time === "night" ? 0x84a9b5 : 0xa9c9c1, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = submarine ? -0.24 : 0.05;
   group.add(ring);
   group.userData.ring = ring;
-  if (!submarine) {
-    const wakeShape = new THREE.Shape();
-    wakeShape.moveTo(0.2, 0);
-    wakeShape.lineTo(-2.4 * scale, 0.62 * scale);
-    wakeShape.lineTo(-1.5 * scale, 0);
-    wakeShape.lineTo(-2.4 * scale, -0.62 * scale);
-    wakeShape.closePath();
-    const wake = new THREE.Mesh(
-      new THREE.ShapeGeometry(wakeShape),
-      new THREE.MeshBasicMaterial({ color: 0xe7f5ef, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    wake.rotation.x = -Math.PI / 2;
-    wake.position.set(-1.25 * scale, -0.02, 0);
-    wake.name = "surface-vessel-wake";
-    group.add(wake);
-    group.userData.wake = wake;
-  }
   return group;
 }
 
@@ -183,7 +149,7 @@ export function createWildlifeIceSupports(
   }
   const supports = new Map<string, WildlifeSupport>();
   if (groups.size === 0) return supports;
-  const material = new THREE.MeshStandardMaterial({ color: theme === "dark" ? 0xb7ced0 : 0xebf5f1, roughness: 0.88, flatShading: true });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, flatShading: true });
   let index = 0;
   for (const [groupId, group] of groups) {
     const safeRadius = group[0].kind === "penguin" ? Math.max(2.6, Math.sqrt(group.length) * 0.7) : Math.max(2.1, Math.sqrt(group.length) * 0.8);
@@ -196,7 +162,7 @@ export function createWildlifeIceSupports(
       topY: 0.16,
       radius: safeRadius,
     };
-    const floe = new THREE.Mesh(new THREE.CylinderGeometry(topRadius, topRadius * 1.04, 0.24, 8), material);
+    const floe = new THREE.Mesh(colorIceFaces(new THREE.CylinderGeometry(topRadius, topRadius * 1.04, 0.24, 8), theme === "dark"), material);
     floe.name = support.id;
     floe.position.set(support.x, support.topY - 0.12, support.z);
     floe.rotation.y = index * 0.37;
@@ -1023,6 +989,7 @@ export type SceneContents = {
   skyCanopy: THREE.Mesh | null;
   water: THREE.Mesh;
   waterGeometry: THREE.PlaneGeometry;
+  crestClock: { value: number };
   wavePlan: WaveFieldPlan;
   foamMesh: THREE.InstancedMesh | null;
   auroraEngine: AuroraEngineRuntime | null;
@@ -1076,22 +1043,26 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
 
   const waterGeometry = new THREE.PlaneGeometry(85, 85, wavePlan.gridSegments, wavePlan.gridSegments);
   const positions = waterGeometry.attributes.position as THREE.BufferAttribute;
-  positions.setUsage(THREE.DynamicDrawUsage);
-  const waterBaseColor = new THREE.Color(colors[2]);
-  const waterColors = new Float32Array(positions.count * 3);
-  for (let index = 0; index < positions.count; index++) {
-    const x = positions.getX(index);
-    const y = positions.getY(index);
-    const height = sampleWaveField(wavePlan, x, y, 0);
-    const ratio = Math.max(-1, Math.min(1, height / Math.max(0.08, wavePlan.peakToTrough * 0.5)));
-    const crest = Math.max(0, ratio) * 0.48;
-    const trough = 1 + Math.min(0, ratio) * 0.25;
-    positions.setZ(index, height);
-    waterColors[index * 3] = (waterBaseColor.r + (1 - waterBaseColor.r) * crest) * trough;
-    waterColors[index * 3 + 1] = (waterBaseColor.g + (1 - waterBaseColor.g) * crest) * trough;
-    waterColors[index * 3 + 2] = (waterBaseColor.b + (1 - waterBaseColor.b) * crest) * trough;
+  if (viewLayer === "surface" || viewLayer === "air") {
+    // Keep the near wave mesh at its native resolution. Fan its outer rows
+    // into the haze so an orbit never exposes a corner of the square plot.
+    const halfWidth = waterGeometry.parameters.width / 2;
+    const nearLimit = halfWidth * 0.8;
+    const detail = new Float32Array(positions.count).fill(1);
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i);
+      const edge = Math.max(Math.abs(x), Math.abs(y));
+      if (edge <= nearLimit) continue;
+      const t = (edge - nearLimit) / (halfWidth - nearLimit);
+      const stretch = 1 + t * t * (240 / Math.hypot(x, y) - 1);
+      positions.setXY(i, x * stretch, y * stretch);
+      detail[i] = 1 - THREE.MathUtils.smoothstep(edge * stretch, nearLimit, 86);
+    }
+    waterGeometry.setAttribute("waveDetail", new THREE.BufferAttribute(detail, 1));
   }
-  waterGeometry.setAttribute("color", new THREE.BufferAttribute(waterColors, 3).setUsage(THREE.DynamicDrawUsage));
+  positions.setUsage(THREE.DynamicDrawUsage);
+  waterGeometry.setAttribute("color", new THREE.Float32BufferAttribute(positions.count * 3, 3).setUsage(THREE.DynamicDrawUsage));
+  updateOceanSurface(waterGeometry, wavePlan, new THREE.Color(colors[2]), 0);
   waterGeometry.computeVertexNormals();
   const waterMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.46, metalness: 0.05, transparent: true, vertexColors: true, flatShading: true,
@@ -1099,6 +1070,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     depthWrite: viewLayer !== "subsurface",
     side: THREE.DoubleSide,
   });
+  const crestClock = addCrestDetail(waterMaterial, wavePlan);
   const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.name = "low-poly-water";
   // The distant canopy uses a negative transparent render order. Drawing the
@@ -1198,14 +1170,17 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   const iceSupports = createWildlifeIceSupports(scene, visibleWildlife, theme);
   if (climate !== "ocean" && viewLayer !== "subsurface" && viewLayer !== "stars") {
     const iceRandom = seededRandom(stableSeed(exerciseId, region, climate, "ice"));
-    const iceMaterial = new THREE.MeshStandardMaterial({ color: theme === "dark" ? 0xb7ced0 : 0xebf5f1, roughness: 0.88, transparent: true, opacity: 0.88 });
+    const iceMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, flatShading: true });
     for (let index = 0; index < 15 - iceSupports.size; index++) {
-      const ice = new THREE.Mesh(new THREE.CylinderGeometry(0.8 + iceRandom() * 1.7, 1 + iceRandom() * 1.8, 0.16, 7), iceMaterial);
+      const size = 0.8 + iceRandom() * 1.7;
+      const thickness = 0.21 + size * 0.13;
+      const ice = new THREE.Mesh(colorIceFaces(new THREE.CylinderGeometry(size, size * (0.86 + iceRandom() * 0.12), thickness, 7), theme === "dark"), iceMaterial);
+      ice.scale.z = 0.62 + 0.10 * (index % 4);
       const angle = (index / 15) * Math.PI * 2;
       // Unoccupied scenery is outside the shared animal supports, never
       // substituted for a support that the animation merely claims exists.
       const radius = 16 + (index % 3) * 2.2;
-      ice.position.set(Math.cos(angle) * radius, 0.02, Math.sin(angle) * radius);
+      ice.position.set(Math.cos(angle) * radius, thickness * 0.17, Math.sin(angle) * radius);
       ice.rotation.y = iceRandom() * Math.PI;
       scene.add(ice);
     }
@@ -1258,7 +1233,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     if (viewLayer === "stars") return;
     const submarine = SUBMARINE_TYPES.includes(type);
     if (viewLayer === "subsurface" && !submarine) return;
-    const ship = createShip(type, result === true ? 0x78b9aa : 0x83aaa3);
+    const ship = createShip(type, result === true ? 0x83afa6 : 0x8a9fa5, time);
     attachDreamEmission(
       ship,
       createDreamEmissionProfile(stableSeed(exerciseId, unit.key), time, submarine ? "submarine" : "ship", dreamVisibilityLift),
@@ -1297,6 +1272,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     skyCanopy,
     water,
     waterGeometry,
+    crestClock,
     wavePlan,
     foamMesh,
     auroraEngine,
