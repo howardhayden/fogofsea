@@ -89,9 +89,9 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await page.mouse.wheel(0, -100);
     await page.keyboard.up("Shift");
     await expect(plot).toHaveClass(/layer-air/);
-    const contacts = (span: number, dy: number) => [
-      { id: 1, x: point.x - span, y: point.y + dy },
-      { id: 2, x: point.x + span, y: point.y + dy },
+    const contacts = (span: number, firstDy: number, secondDy = firstDy) => [
+      { id: 1, x: point.x - span, y: point.y + firstDy },
+      { id: 2, x: point.x + span, y: point.y + secondDy },
     ];
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: ReturnType<typeof contacts>) =>
       cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
@@ -100,9 +100,26 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await touch("touchEnd", []);
     await expect(plot).toHaveClass(/layer-air/); // A pinch keeps the current layer.
     await touch("touchStart", contacts(24, 0));
+    await touch("touchMove", contacts(19, 59, 89));
+    await touch("touchEnd", []);
+    await expect(plot).toHaveClass(/layer-air/); // A twist also keeps the current layer.
+    await touch("touchStart", contacts(24, 0));
     await touch("touchMove", contacts(24, 36));
     await touch("touchMove", contacts(24, 74));
     await touch("touchEnd", []);
+    await expect(plot).toHaveClass(/layer-surface/);
+
+    // Real touchscreens can report each finger on a different frame. The first
+    // finger lifts at its destination while the other is still catching up.
+    await touch("touchStart", contacts(24, 0));
+    await touch("touchMove", contacts(24, -36, 0));
+    await touch("touchMove", contacts(24, -74, -42));
+    await touch("touchEnd", [contacts(24, -74)[0]]);
+    await expect(plot).toHaveClass(/layer-surface/);
+    await touch("touchMove", [contacts(24, -74)[1]]);
+    await touch("touchEnd", []);
+    await expect(plot).toHaveClass(/layer-air/);
+    await plot.press("PageDown");
     await expect(plot).toHaveClass(/layer-surface/);
     await expect(layers).toBeHidden();
     await cdp.detach();
