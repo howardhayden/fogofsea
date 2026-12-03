@@ -55,29 +55,23 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await expect(readout).toHaveText(framed!);
 
     if (renderer === "fallback") {
+      // Advance display time explicitly so a slow or backgrounded runner cannot
+      // skip from the first camera frame straight to its final destination.
+      await page.clock.install({ time: new Date("2029-08-17T12:00:00Z") });
+      await page.clock.pauseAt(new Date("2029-08-17T12:00:02Z"));
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await expect(plot).toHaveAttribute("data-render-scheduling", "animated");
-      // Capture an intermediate frame and interrupt within that very frame,
-      // independent of the test driver's round-trip latency on a busy runner.
-      const stopped = await plot.evaluate(async root => {
-        const pose = root.querySelector(".plot-data-telemetry")!;
-        return new Promise<string>((resolve, reject) => {
-          const timeout = setTimeout(() => { observer.disconnect(); reject(new Error("No intermediate camera frame")); }, 5000);
-          const observer = new MutationObserver(() => {
-            const elevation = Number(pose.textContent?.match(/ELEVATION ([+-]?\d+)/)?.[1]);
-            if (elevation <= -18 || elevation >= 15) return;
-            observer.disconnect();
-            clearTimeout(timeout);
-            root.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-            requestAnimationFrame(() => resolve(pose.textContent ?? ""));
-          });
-          observer.observe(pose, { subtree: true, characterData: true, childList: true });
-          Array.from(root.querySelectorAll<HTMLButtonElement>(".depth-control button"))
-            .find(button => button.textContent === "sky")!.click();
-        });
-      });
-      await page.waitForTimeout(650);
-      await expect(readout).toHaveText(stopped);
+      await layers.getByRole("button", { name: "sky", exact: true }).press("Enter");
+      await expect(plot).toHaveClass(/layer-sky/);
+      await page.clock.runFor(190);
+      const intermediate = await readout.textContent();
+      const elevation = Number(intermediate?.match(/ELEVATION ([+-]?\d+)/)?.[1]);
+      expect(elevation).toBeGreaterThan(-19);
+      expect(elevation).toBeLessThan(15);
+      await plot.press("ArrowLeft");
+      const stopped = await readout.textContent();
+      await page.clock.runFor(750);
+      await expect(readout).toHaveText(stopped!);
     }
   });
 }
