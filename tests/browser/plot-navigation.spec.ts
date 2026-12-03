@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { openPlotData, selectPlotLayer } from "./helpers/plot";
 
 test.use({ hasTouch: true });
@@ -9,32 +9,176 @@ async function workspace(page: Page, view: string) {
   await page.getByRole("button", { name: view, exact: true }).click();
 }
 
+async function openShipPlot(page: Page, renderer: "webgl" | "fallback") {
+  if (renderer === "fallback") {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
+      } as typeof original;
+    });
+  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "PLAY WITHOUT BROWSER SAVING" }).click();
+  await workspace(page, "DECISIONS");
+  await page.locator(".warfare-grid").getByRole("button", { name: /Intelligence and reconnaissance/ }).click();
+  await page.locator("#strategic-end-state").selectOption("access");
+  await page.locator("#strategic-primary-theory").selectOption("sun-tzu");
+  await page.locator("#strategic-partner-theory").selectOption("clausewitz");
+  await page.locator("#strategic-guardrail").selectOption("escalation");
+  await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
+  await page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true }).click();
+  await workspace(page, "VISUALIZATION");
+  const plot = page.locator(".battlefield-canvas");
+  await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready");
+  await expect(plot.locator(".plot-data-telemetry")).toContainText("ELEVATION -19°");
+  return plot;
+}
+
+async function clearScenePoint(plot: Locator) {
+  return plot.evaluate(root => {
+    const frame = root.querySelector(".plot-framing-area")!.getBoundingClientRect();
+    const rect = root.getBoundingClientRect();
+    return { x: frame.left + frame.width * 0.48, y: rect.top + rect.height * 0.58 };
+  });
+}
+
+async function cameraPose(plot: Locator) {
+  return plot.evaluate(root => {
+    const readout = root.querySelector(".plot-data-telemetry small")?.textContent;
+    const match = readout?.match(/ELEVATION ([+-]?\d+)° · RANGE ([\d.]+)/);
+    if (!match) throw new Error(`Missing camera telemetry: ${readout}`);
+    const layer = root.querySelector(".plot-data-telemetry span")?.textContent?.replace("VIEW · ", "").toLowerCase();
+    const heading = root.querySelector(".plot-data-telemetry strong")!.textContent;
+    // The instrument reports the sightline angle. A higher camera looks farther down.
+    return { layer, heading, range: Number(match[2]), depression: -Number(match[1]) };
+  });
+}
+
 for (const renderer of ["webgl", "fallback"] as const) {
+  test(`scrolling and pinching fly from the framed ship into Air and back in ${renderer}`, async ({ page }) => {
+    test.setTimeout(75_000);
+    const plot = await openShipPlot(page, renderer);
+    const point = await clearScenePoint(plot);
+    const initialHeading = (await cameraPose(plot)).heading;
+    await plot.press("ArrowRight");
+    const ship = await cameraPose(plot);
+    expect(ship.heading).not.toBe(initialHeading);
+    const cdp = await page.context().newCDPSession(page);
+    const wheel = (deltaY: number, modifiers = 0) => cdp.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel", ...point, deltaX: 0, deltaY, modifiers,
+    });
+    const layerPath = plot.getByRole("group", { name: "Tactical plot view" });
+    // A Surface/Air crossing must keep the presented scene alive, including
+    // while both fingers are down. Observe both teardown and reinitialization.
+    const rendererChanges = renderer === "webgl" ? await plot.evaluateHandle(root => {
+      const changes: string[] = [];
+      const observer = new MutationObserver(records => {
+        for (const record of records) changes.push(`${record.attributeName} was ${record.oldValue}`);
+      });
+      observer.observe(root, { attributeFilter: ["data-webgl", "data-formation-units"], attributeOldValue: true });
+      return () => { observer.disconnect(); return changes; };
+    }) : null;
+
+    const samples = [ship];
+    for (let step = 0; step < 16 && samples.at(-1)?.layer !== "air"; step++) {
+      await wheel(100);
+      samples.push(await cameraPose(plot));
+    }
+    const overhead = samples[samples.length - 1];
+    expect(overhead.layer).toBe("air");
+    await expect(layerPath).toBeHidden();
+    expect(overhead.range).toBeGreaterThan(ship.range);
+    expect(overhead.depression).toBeGreaterThan(ship.depression);
+    expect(overhead.heading).toBe(ship.heading);
+    expect(new Set(samples.map(pose => pose.range)).size).toBeGreaterThan(2);
+    for (let index = 1; index < samples.length; index++) {
+      expect(samples[index].range).toBeGreaterThanOrEqual(samples[index - 1].range);
+      expect(samples[index].depression).toBeGreaterThanOrEqual(samples[index - 1].depression);
+    }
+    for (let step = 1; step < samples.length; step++) await wheel(-100);
+    await expect(plot).toHaveClass(/layer-surface/);
+    const expectShipFraming = async () => {
+      await expect.poll(async () => Math.abs((await cameraPose(plot)).range - ship.range)).toBeLessThan(0.3);
+      await expect.poll(async () => Math.abs((await cameraPose(plot)).depression - ship.depression)).toBeLessThanOrEqual(1);
+      await expect(plot).toHaveAttribute("data-hud-open", "none");
+      await expect(plot).toHaveAttribute("data-plot-menu", "closed");
+      await expect(layerPath).toBeHidden();
+      if (renderer === "webgl") {
+        await expect(plot).toHaveAttribute("data-rendered-layer", "surface");
+        await expect(plot).toHaveAttribute("data-formation-visible", "1");
+      } else {
+        const hull = plot.locator(".fallback-ship").first();
+        await expect(hull).toBeInViewport();
+      }
+    };
+    await expectShipFraming();
+
+    // Keep both contacts down across both crossings. Scene replacement must
+    // preserve their identity and the direction reversal of this single pinch.
+    // Desktop exercises a centered horizontal pinch. A phone also permits
+    // moving the lower finger toward a stationary upper finger.
+    const anchored = (page.viewportSize()?.width ?? 1000) <= 760;
+    const fingers = (span: number) => anchored ? [
+      { id: 1, x: point.x, y: point.y - 80 },
+      { id: 2, x: point.x, y: point.y - 80 + 2 * span },
+    ] : [
+      { id: 1, x: point.x - span, y: point.y },
+      { id: 2, x: point.x + span, y: point.y },
+    ];
+    let touchTime = Date.now() / 1000;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: ReturnType<typeof fingers>) => {
+      touchTime += 0.06;
+      return cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points, timestamp: touchTime });
+    };
+    await touch("touchStart", fingers(80));
+    for (const span of [64, 48, 34, 25]) await touch("touchMove", fingers(span));
+    await expect(plot).toHaveClass(/layer-air/);
+    expect((await cameraPose(plot)).range).toBeGreaterThan(ship.range);
+    for (const span of [34, 48, 64, 80]) await touch("touchMove", fingers(span));
+    await expect(plot).toHaveClass(/layer-surface/);
+    await touch("touchEnd", []);
+    await expectShipFraming();
+    expect((await cameraPose(plot)).heading).toBe(ship.heading);
+
+    // Chromium represents trackpad pinches as wheel input with the Control bit.
+    // Physical Control is never pressed during this sequence.
+    for (let step = 0; step < 12 && (await cameraPose(plot)).layer !== "air"; step++) await wheel(30, 2);
+    await expect(plot).toHaveClass(/layer-air/);
+    if (rendererChanges) {
+      expect(await rendererChanges.evaluate(stop => stop())).toEqual([]);
+      await rendererChanges.dispose();
+    }
+    await plot.press("f");
+    await expectShipFraming();
+    await plot.press("ArrowRight");
+    const manualHeading = (await cameraPose(plot)).heading;
+    await selectPlotLayer(page, "air");
+    await expect.poll(async () => (await cameraPose(plot)).heading).toBe(manualHeading);
+    await openPlotData(page);
+    await plot.getByRole("button", { name: "Focus ship" }).click();
+    await expect(plot).toHaveClass(/layer-surface/);
+    await expectShipFraming();
+    expect((await cameraPose(plot)).heading).toBe(initialHeading);
+
+    for (const layer of ["sky", "stars", "subsurface"]) {
+      await selectPlotLayer(page, layer);
+      if (renderer === "webgl") await expect(plot).toHaveAttribute("data-rendered-layer", layer);
+      await wheel(600);
+      const far = await cameraPose(plot);
+      expect(far.layer).toBe(layer);
+      await wheel(-600);
+      await expect.poll(async () => (await cameraPose(plot)).range).toBeLessThan(far.range);
+      expect((await cameraPose(plot)).layer).toBe(layer);
+    }
+    await expect(layerPath).toBeHidden();
+    await cdp.detach();
+  });
+
   test(`first hull framing, manual orbit and refocus survive view changes in ${renderer}`, async ({ page }) => {
     test.setTimeout(60000);
-    if (renderer === "fallback") {
-      await page.addInitScript(() => {
-        const original = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-          return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
-        } as typeof original;
-      });
-    }
-    await page.goto("/");
-    await page.getByRole("button", { name: "PLAY WITHOUT BROWSER SAVING" }).click();
-    await workspace(page, "DECISIONS");
-    await page.locator(".warfare-grid").getByRole("button", { name: /Intelligence and reconnaissance/ }).click();
-    await page.locator("#strategic-end-state").selectOption("access");
-    await page.locator("#strategic-primary-theory").selectOption("sun-tzu");
-    await page.locator("#strategic-partner-theory").selectOption("clausewitz");
-    await page.locator("#strategic-guardrail").selectOption("escalation");
-    await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
-    await page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true }).click();
-    await workspace(page, "VISUALIZATION");
-    const plot = page.locator(".battlefield-canvas");
+    const plot = await openShipPlot(page, renderer);
     const readout = plot.locator(".plot-data-telemetry");
-    await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready");
-    await expect(readout).toContainText("ELEVATION -19°");
     const framed = await readout.textContent();
     if (renderer === "fallback") {
       await expect.poll(() => plot.evaluate(root => {
@@ -65,11 +209,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await expect(readout).toHaveText(framed!);
 
     // Send native input over clear water on the unobstructed part of the scene.
-    const point = await plot.evaluate(root => {
-      const frame = root.querySelector(".plot-framing-area")!.getBoundingClientRect();
-      const rect = root.getBoundingClientRect();
-      return { x: frame.left + frame.width * 0.48, y: rect.top + rect.height * 0.58 };
-    });
+    const point = await clearScenePoint(plot);
     await plot.press("ArrowRight");
     await page.mouse.dblclick(point.x, point.y);
     await expect(readout).toHaveText(framed!);
@@ -95,10 +235,6 @@ for (const renderer of ["webgl", "fallback"] as const) {
     ];
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: ReturnType<typeof contacts>) =>
       cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-    await touch("touchStart", contacts(24, 0));
-    await touch("touchMove", contacts(58, 60));
-    await touch("touchEnd", []);
-    await expect(plot).toHaveClass(/layer-air/); // A pinch keeps the current layer.
     await touch("touchStart", contacts(24, 0));
     await touch("touchMove", contacts(19, 59, 89));
     await touch("touchEnd", []);

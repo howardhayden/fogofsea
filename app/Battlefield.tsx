@@ -191,6 +191,11 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   const formationMotion = useRef<{ exerciseId: number; state: FormationMotionState } | null>(null);
   const presentationElapsed = useRef(0);
   const [viewLayer, setViewLayer] = useState<ViewLayer>("surface");
+  const activeLayer = useRef<ViewLayer>("surface");
+  // Explicit selections start camera flights. Crossing the water/air boundary
+  // by zoom keeps the scene, camera, and in-progress gesture alive.
+  const [viewRequest, setViewRequest] = useState<{ layer: ViewLayer }>({ layer: "surface" });
+  const opticsLayer = viewRequest.layer === "air" ? "surface" : viewRequest.layer;
   const [viewTelemetry, setViewTelemetry] = useState({ heading: 0, elevation: 0, direction: "N", distance: 0 });
   const [keyboardTelemetry, setKeyboardTelemetry] = useState("");
   const plotMenuButton = useRef<HTMLButtonElement>(null);
@@ -209,7 +214,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     lowSignatureFleet: displayedLowSignatureFleet, lowSignatureAircraft: displayedLowSignatureAircraft,
   } = useDebouncedVisualRoster({ fleet, airWing, lowSignatureFleet, lowSignatureAircraft });
   const formationPlan = useMemo(() => createFormationPlan(displayedFleet, displayedAirWing), [displayedFleet, displayedAirWing]);
-  const canFocusShip = formationPlan.some(unit => unit.domain !== "air" && unit.domain === viewLayer);
+  const canFocusShip = formationPlan.some(unit => unit.domain === (viewLayer === "air" ? "surface" : viewLayer));
   const fallbackFleet = formationPlan.filter((unit) => unit.domain !== "air" && viewLayer !== "stars" && (viewLayer !== "subsurface" || unit.domain === "subsurface"));
   const fallbackAircraft = formationPlan.filter((unit) => unit.domain === "air" && viewLayer !== "subsurface" && viewLayer !== "stars");
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
@@ -240,7 +245,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     visibleCount: STARFIELD_LIMITS.fieldStars,
   }), [starPlacements, starfieldSeed, theme]);
   const starfieldPlan = useMemo(() => visibleStarfieldPlan(completeStarfieldPlan, {
-    viewLayer,
+    viewLayer: opticsLayer,
     time,
     clouds,
     precipitation,
@@ -248,7 +253,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     seaState,
     maximumVisible: skyVisibility.starCount,
     subsurfaceOptics,
-  }), [clouds, completeStarfieldPlan, precipitation, seaState, skyVisibility.starCount, subsurfaceOptics, time, viewLayer, visibility]);
+  }), [clouds, completeStarfieldPlan, precipitation, seaState, skyVisibility.starCount, subsurfaceOptics, time, opticsLayer, visibility]);
   const wavePlan = useMemo(() => createWaveFieldPlan({
     seed: stableSeed(exerciseId, region, climate, scenarioDate),
     seaState,
@@ -346,11 +351,11 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   const contactDescription = useMemo(() => describeContactState(contactDomain, visibleUnknownContacts.length), [contactDomain, visibleUnknownContacts.length]);
   const celestialProminence = useMemo(() => getCelestialProminence({
     body: activeBodyKind,
-    viewLayer,
+    viewLayer: opticsLayer,
     supportedAircraftCount: aircraftCount,
     aboveHorizon: activeBody.aboveHorizon,
     subsurfaceTransmission: subsurfaceOptics.activeBodyVisible,
-  }), [activeBody.aboveHorizon, activeBodyKind, aircraftCount, subsurfaceOptics.activeBodyVisible, viewLayer]);
+  }), [activeBody.aboveHorizon, activeBodyKind, aircraftCount, subsurfaceOptics.activeBodyVisible, opticsLayer]);
   const activeBodyBrightness = activeBodyKind === "moon" ? celestial.moon.illumination : 1;
   const celestialReflectionVisible = activeBody.aboveHorizon
     && activeBodyBrightness >= 0.002
@@ -371,20 +376,28 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     setHudDisclosureState({ identity: hudDisclosureIdentity, disclosure: null });
   };
 
+  const reportLayer = useCallback((next: ViewLayer) => {
+    activeLayer.current = next;
+    setViewLayer(next);
+    const count = contactsForView(contactPlan, next).length;
+    setKeyboardTelemetry(`View layer changed to ${next}. ${describeContactState(contactDomainForView(next), count)}`);
+  }, [contactPlan]);
+
   const chooseLayer = useCallback((next: ViewLayer) => {
     setPlotMenuOpen(false);
     setHudDisclosureState({ identity: "", disclosure: null });
     host.current?.focus({ preventScroll: true });
-    if (next === viewLayer) return;
-    setViewLayer(next);
-    const count = contactsForView(contactPlan, next).length;
-    setKeyboardTelemetry(`View layer changed to ${next}. ${describeContactState(contactDomainForView(next), count)}`);
-  }, [viewLayer, contactPlan, setPlotMenuOpen, setHudDisclosureState, setViewLayer, setKeyboardTelemetry]);
+    if (next === activeLayer.current) return;
+    reportLayer(next);
+    setViewRequest({ layer: next });
+  }, [reportLayer, setPlotMenuOpen, setHudDisclosureState, setViewRequest]);
 
   useEffect(() => {
     if (!visualActive) return;
     if (!host.current || !celestial || !activeBody || !celestialProminence) return;
     const container = host.current;
+    const viewLayer = viewRequest.layer;
+    let displayedLayer = activeLayer.current;
     const colors = BATTLEFIELD_PALETTES[theme][time];
     if (!framingArea.current || !fallbackScene.current) return;
     const fallback = fallbackScene.current;
@@ -408,9 +421,17 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     // tactical foreground geometry or changing its perspective.
     const camera = createPlotCamera(container.clientWidth, container.clientHeight);
     let renderReducedFrame = () => {};
+    let updateAboveWaterScene: ((next: "air" | "surface") => void) | undefined;
     const navigation = createPlotNavigation({ container, framingArea: framingArea.current, fallback, camera,
       layer: viewLayer, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
-      onLayerStep: direction => chooseLayer(nextViewLayer(viewLayer, direction)),
+      zoomLayer: displayedLayer === "surface" || displayedLayer === "air" ? displayedLayer : undefined,
+      onZoomLayer: next => {
+        if (displayedLayer === next) return;
+        displayedLayer = next;
+        updateAboveWaterScene?.(next);
+        reportLayer(next);
+      },
+      onLayerStep: direction => chooseLayer(nextViewLayer(activeLayer.current, direction)),
       elapsed: () => presentationElapsed.current, onStillFrame: () => renderReducedFrame(), onKey: setKeyboardTelemetry,
       onTelemetry: (next) => setViewTelemetry((current) => current.heading === next.heading
         && current.elevation === next.elevation && current.distance === next.distance ? current : next),
@@ -537,6 +558,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
 
     const {
       skyCanopy,
+      setAboveWaterView,
       water,
       waterGeometry,
       crestClock,
@@ -570,6 +592,8 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       formationPlan,
       result,
     });
+    updateAboveWaterScene = setAboveWaterView;
+    if (displayedLayer === "surface" || displayedLayer === "air") setAboveWaterView(displayedLayer);
     // These arrays contain only entities already authorized for this view.
     // Include both articulated wildlife and vague/schooling underwater forms.
     [...seaCreatures, ...wildlife].forEach((creature, index) => {
@@ -763,7 +787,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       camera.updateMatrixWorld();
       let framedCount = 0;
       for (const group of formationSubjects) {
-        if (!formationUnitForView(group.userData.formationUnit as FormationUnit, viewLayer)) continue;
+        if (!formationUnitForView(group.userData.formationUnit as FormationUnit, displayedLayer)) continue;
         projectedFormationPoint.copy(group.position).project(camera);
         if (Math.abs(projectedFormationPoint.x) <= 1 && Math.abs(projectedFormationPoint.y) <= 1
           && projectedFormationPoint.z >= -1 && projectedFormationPoint.z <= 1) framedCount += 1;
@@ -777,7 +801,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       }
       setDatasetIfChanged(container, "dreamGlowProfile", dreamGlow.status);
       setDatasetIfChanged(container, "dreamGlowSources", String(dreamGlow.renderedSubjects));
-      setDatasetIfChanged(container, "renderedLayer", viewLayer);
+      setDatasetIfChanged(container, "renderedLayer", displayedLayer);
       setDatasetIfChanged(container, "renderedTheme", theme);
       // This is deliberately last: CSS reveals the canvas and suppresses the
       // fallback only after the replacement frame completed successfully.
@@ -832,7 +856,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       document.removeEventListener("visibilitychange", onVisibilityChange);
       renderer.domElement.style.removeProperty("cursor");
       wildlifeReactRef.current = () => {};
-      if (container.dataset.renderedLayer === viewLayer) {
+      if (container.dataset.renderedLayer === displayedLayer) {
         delete container.dataset.renderedLayer;
         delete container.dataset.renderedTheme;
       }
@@ -856,7 +880,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       });
       renderer.renderLists.dispose();
     };
-  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewLayer, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive, chooseLayer]);
+  }, [climate, time, region, regionId, displayedFleet, displayedAirWing, formationPlan, exerciseId, result, theme, viewRequest, celestial, activeBody, activeBodyKind, activeBodyBrightness, celestialProminence, celestialReflectionVisible, reducedMotion, starfieldPlan, contactPlan, lifeProfile, wildlifePlan, wavePlan, auroraPlan, atmospherePlan, visualActive, chooseLayer, reportLayer]);
 
   useEffect(() => () => {
     const renderer = rendererRef.current;
@@ -1127,7 +1151,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
           <div className="depth-control" role="group" aria-label="Tactical plot view">
             {VIEW_LAYERS.map(layer => <button key={layer} type="button" aria-pressed={viewLayer === layer} onClick={() => chooseLayer(layer)}>{layer}</button>)}
           </div>
-          <p className="plot-gesture-help">Change layers with Shift + scroll, a two-finger swipe up or down, or Page Up / Down.</p>
+          <p className="plot-gesture-help">Scroll or pinch to climb from the sea into Air and return. Shift + scroll or Page Up / Down steps through all layers.</p>
           <div className="plot-data-telemetry">
             <i aria-hidden="true"><b style={{ transform: `rotate(${viewTelemetry.heading}deg)` }} /></i>
             <div>
@@ -1202,7 +1226,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       <span id="battlefield-state-note" className="visually-hidden">
         {`Viewing ${viewLayer}. Heading ${viewTelemetry.heading} degrees ${viewTelemetry.direction}; elevation ${viewTelemetry.elevation} degrees. ${region}, ${climate}, ${season}, ${time}. Weather: ${storming ? "storming with " : ""}${precipitation === "none" ? cloudCoverPhrase(clouds) : `${atmospherePlan.precipitation.presentation} ${precipitation}`}. Wind travels toward ${windHeading} degrees at ${windSpeed} knots; current travels toward ${currentHeading} degrees at ${currentSpeed} knots; resulting waves travel toward ${wavePlan.travelHeading} degrees.${atmospherePlan.stormLight.visible ? " Static low-poly lightning geometry remains visible with localized, eased, non-flashing cloud-interior light." : ""}${time === "day" ? "" : " Visible selected vessels, submarines, aircraft, and creatures retain crisp native-color silhouettes; supported WebGL rendering spreads their own colors softly into nearby darkness. Decorative modulation is disabled with reduced motion."}${auroraVisibleInLayer ? " Aurora is visible and described separately." : ""}${viewLayer === "stars" ? ` Sky conditions: ${skyVisibility.clarity}. The complete crystalline canopy remains present in every Stars view.` : ""}${viewLayer === "subsurface" ? ` ${lifeProfile.solitaryCount} vague solitary environmental forms and ${lifeProfile.schoolCount} small schooling forms appear at ${lifeProfile.depthLabel}.` : ""}`}
       </span>
-      <span id="environment-visual-note" className="visually-hidden">Change layers with Shift and scroll, a vertical two-finger swipe, Page Up and Page Down, or the labelled options in Plot. Drag or use arrow keys on the plot to rotate the current view.{canFocusShip && " Double-click or double-tap the water, or press F on the plot, to frame your ship."}</span>
+      <span id="environment-visual-note" className="visually-hidden">Scroll or pinch to zoom out from the sea into Air, or zoom in toward the ship. Change layers with Shift and scroll, a vertical two-finger swipe, Page Up and Page Down, or the labelled options in Plot. Drag or use arrow keys on the plot to rotate the current view.{canFocusShip && " Double-click or double-tap the water, or press F on the plot, to frame your ship."}</span>
       <span id="weather-visual-note" className="visually-hidden">{atmospherePlan.description} {time === "day" ? "Dream emission is inactive in daylight." : "Visible vessels, submarines, aircraft, and creatures keep their native faceted cores. Supported WebGL rendering adds shape-derived, short-range colored light with depth and fog attenuation; reduced motion holds the light steady. The non-WebGL fallback preserves readable cores without decorative halos."}</span>
       <span id="contact-visual-note" className="visually-hidden">{contactDescription}</span>
       <span id="wave-visual-note" className="visually-hidden">{wavePlan.description}</span>

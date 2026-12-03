@@ -12,6 +12,7 @@ export function createPlotCamera(width: number, height: number) {
 }
 
 type OrbitPose = { target: THREE.Vector3; offset: THREE.Spherical };
+type SeaAirLayer = "surface" | "air";
 type SavedView = { pose: OrbitPose; roster: string; manual: boolean; shipKey?: string };
 export type PlotViewMemory = {
   views: Partial<Record<ViewLayer, SavedView>>;
@@ -53,16 +54,24 @@ export function shipFocusPose(unit: FormationUnit, position: readonly [number, n
 /** Layer gestures belong to the scene, never to the overlaid controls or the page. */
 function bindLayerGestures(
   container: HTMLElement, controls: OrbitControls, memory: PlotViewMemory, step: (direction: -1 | 1) => void,
+  pinchTo?: (radius: number) => void, easeWheel?: (delta: number) => void,
 ) {
   const onScene = (target: EventTarget | null) => target instanceof Node && !!controls.domElement?.contains(target);
   function wheel(event: WheelEvent) {
-    if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || !onScene(event.target)) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || !onScene(event.target)) return;
+    const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
+    if (!event.shiftKey) {
+      if (!easeWheel || !event.deltaY) return;
+      event.preventDefault();
+      event.stopPropagation();
+      easeWheel(event.deltaY * scale);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation(); // OrbitControls' ordinary wheel handler zooms the camera.
     const last = memory.wheelBurst;
     const burst = last && event.timeStamp - last.time < 210 ? last : { time: event.timeStamp, distance: 0, stepped: false };
     const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-    const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
     burst.distance += delta * scale;
     burst.time = event.timeStamp;
     memory.wheelBurst = burst;
@@ -76,12 +85,51 @@ function bindLayerGestures(
   // both contacts together. Compare their endpoints after both fingers lift:
   // a touchscreen can report one finger moving a frame ahead of its partner.
   let fingers: { start: Touch; last: Touch }[] = [];
+  let pinchRange = 0;
+  let pinching = false;
+  let touchStarted = 0;
+  let restoreRotation: boolean | undefined;
   function touchStart(event: TouchEvent) {
     const touches = Array.from(event.touches);
+    pinchRange = controls.getDistance();
+    touchStarted = event.timeStamp;
+    pinching = false;
     fingers = touches.length === 2 && touches.every(touch => onScene(touch.target))
       ? touches.map(touch => ({ start: touch, last: touch })) : [];
+    if (pinchTo && fingers.length === 2 && restoreRotation === undefined) {
+      restoreRotation = controls.enableRotate;
+      controls.enableRotate = false;
+    }
+  }
+  function touchMove(event: TouchEvent) {
+    if (!pinchTo || fingers.length !== 2 || event.touches.length !== 2) return;
+    const [a, b] = fingers;
+    const current = Array.from(event.touches);
+    const first = current.find(touch => touch.identifier === a.start.identifier);
+    const second = current.find(touch => touch.identifier === b.start.identifier);
+    if (!first || !second) return;
+    const startSpan = Math.hypot(a.start.clientX - b.start.clientX, a.start.clientY - b.start.clientY);
+    const span = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    if (span < 2 || startSpan < 2) return;
+    if (!pinching) {
+      const dy = first.clientY - a.start.clientY;
+      const dy2 = second.clientY - b.start.clientY;
+      const dx = first.clientX - a.start.clientX;
+      const dx2 = second.clientX - b.start.clientX;
+      // Two parallel vertical fingers can arrive on different frames. Let their
+      // release decide a layer swipe; reserve zoom for a genuine change of span.
+      if (dy * dy2 >= 0 && Math.abs(dy) + Math.abs(dy2) > 1.5 * (Math.abs(dx) + Math.abs(dx2))) {
+        const oneStationary = Math.min(Math.hypot(dx, dy), Math.hypot(dx2, dy2)) < 3;
+        const verticalSpan = Math.abs(a.start.clientY - b.start.clientY) > 0.65 * startSpan;
+        if (!oneStationary || !verticalSpan || event.timeStamp - touchStarted < 100) return;
+      }
+      if (Math.abs(span - startSpan) < 2) return;
+      pinching = true;
+    }
+    pinchTo(pinchRange * startSpan / span);
   }
   function touchEnd(event: TouchEvent) {
+    if (!event.touches.length) restoreSingleFingerOrbit();
     if (fingers.length !== 2) return;
     for (const touch of Array.from(event.changedTouches)) {
       const finger = fingers.find(({ start }) => start.identifier === touch.identifier);
@@ -95,18 +143,37 @@ function bindLayerGestures(
     const dx2 = b.last.clientX - b.start.clientX;
     const dy2 = b.last.clientY - b.start.clientY;
     const span = Math.hypot(a.start.clientX - b.start.clientX, a.start.clientY - b.start.clientY);
-    if (Math.hypot(dx - dx2, dy - dy2) > Math.max(18, span * 0.2)) return;
-    if (dy * dy2 > 0 && Math.min(Math.abs(dy), Math.abs(dy2)) >= 54
-      && Math.abs(dx) < Math.abs(dy) * 0.58 && Math.abs(dx2) < Math.abs(dy2) * 0.58) step(dy < 0 ? -1 : 1);
+    const parallel = Math.hypot(dx - dx2, dy - dy2) <= Math.max(18, span * 0.2);
+    if (parallel && dy * dy2 > 0 && Math.min(Math.abs(dy), Math.abs(dy2)) >= 54
+      && Math.abs(dx) < Math.abs(dy) * 0.58 && Math.abs(dx2) < Math.abs(dy2) * 0.58) {
+      if (pinching) pinchTo?.(pinchRange);
+      step(dy < 0 ? -1 : 1);
+    } else if (pinchTo && span >= 2) {
+      // Resolve a quick, one-finger-anchored vertical pinch even when it ended
+      // before both contacts provided enough motion samples to disambiguate it.
+      const finalSpan = Math.hypot(a.last.clientX - b.last.clientX, a.last.clientY - b.last.clientY);
+      if (finalSpan >= 2 && (pinching || Math.abs(finalSpan - span) > 3)) pinchTo(pinchRange * span / finalSpan);
+    }
   }
-  function touchCancel() { fingers = []; }
+  function restoreSingleFingerOrbit() {
+    if (restoreRotation === undefined) return;
+    controls.enableRotate = restoreRotation;
+    restoreRotation = undefined;
+  }
+  function touchCancel() {
+    fingers = [];
+    restoreSingleFingerOrbit();
+  }
   container.addEventListener("wheel", wheel, { capture: true, passive: false });
   container.addEventListener("touchstart", touchStart, { passive: true });
+  if (pinchTo) container.addEventListener("touchmove", touchMove, { passive: true });
   container.addEventListener("touchend", touchEnd, { passive: true });
   container.addEventListener("touchcancel", touchCancel);
   return () => {
+    restoreSingleFingerOrbit();
     container.removeEventListener("wheel", wheel, true);
     container.removeEventListener("touchstart", touchStart);
+    container.removeEventListener("touchmove", touchMove);
     container.removeEventListener("touchend", touchEnd);
     container.removeEventListener("touchcancel", touchCancel);
   };
@@ -125,14 +192,19 @@ export function createPlotNavigation(options: {
   onTelemetry: (value: Telemetry) => void;
   onKey: (value: string) => void;
   onLayerStep: (direction: -1 | 1) => void;
+  zoomLayer?: SeaAirLayer;
+  onZoomLayer: (layer: SeaAirLayer) => void;
   onStillFrame: () => void;
 }) {
   const { container, framingArea, fallback, camera, layer, motion, memory, reduced } = options;
   const config = VIEW_CONFIG[layer];
-  const saved = memory.views[layer];
+  const seaAir = layer === "surface" || layer === "air";
+  let zoomLayer = seaAir ? options.zoomLayer ?? layer : undefined;
+  const initialLayer = zoomLayer ?? layer;
+  const saved = memory.views[initialLayer];
   const roster = [...motion.keys()].join("|");
   const members = [...motion.values()].map(({ target }) => target).filter(unit => formationUnitForView(unit, layer));
-  const ships = members.filter(unit => unit.domain !== "air" && unit.domain === layer);
+  const ships = members.filter(unit => unit.domain === (seaAir ? "surface" : layer));
   const ship = ships.find(unit => unit.key === saved?.shipKey) ?? ships[0];
   const defaultPose = orbitPose(new THREE.Vector3(...config.camera), new THREE.Vector3(...config.target));
   const start = memory.last?.pose ?? saved?.pose ?? defaultPose;
@@ -141,15 +213,24 @@ export function createPlotNavigation(options: {
   controls.enableDamping = !reduced;
   controls.dampingFactor = 0.18;
   controls.rotateSpeed = 0.65;
+  if (seaAir) {
+    controls.zoomSpeed = 2;
+    controls.touches.TWO = null; // The span gesture below shares input with two-finger layer changes.
+  }
   controls.minPolarAngle = config.minPolarAngle;
   controls.maxPolarAngle = config.maxPolarAngle;
   controls.minDistance = ship ? Math.min(config.minDistance, 6) : config.minDistance;
   let manual = saved?.manual ?? false;
   const shipKey = ship?.key;
   let flight: { start: OrbitPose; end: OrbitPose; time: number | null } | null = null;
+  let wheelTravel: { from: number; to: number; time: number | null } | null = null;
   let frame = 0;
   let initialized = false;
   let openAspect = 1;
+  let detailRange = 25;
+  let lastRadius = 0;
+  let zoomOrigin: OrbitPose | undefined;
+  const zoomPose = orbitPose(camera.position, controls.target);
   let previousWidth = 0;
   let previousHeight = 0;
   let previousLeft = -1;
@@ -169,8 +250,14 @@ export function createPlotNavigation(options: {
     camera.getWorldDirection(direction);
     const distance = Math.round(camera.position.distanceTo(controls.target) * 10) / 10;
     const telemetry = { ...viewTelemetryFromDirection(direction.x, direction.y, direction.z), distance };
+    lastRadius = camera.position.distanceTo(controls.target);
     options.onTelemetry(telemetry);
     if (controls.domElement === fallback) {
+      if (seaAir) {
+        const horizontal = Math.hypot(direction.x, direction.z);
+        const horizon = 50 + 50 * direction.y / (horizontal * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        fallback.style.setProperty("--plot-horizon", `${THREE.MathUtils.clamp(horizon, -100, 100).toFixed(2)}%`);
+      } else fallback.style.removeProperty("--plot-horizon");
       for (const { element, unit } of fallbackUnits) {
         if (!unit) continue;
         worldPoint.fromArray(unit.position);
@@ -189,6 +276,7 @@ export function createPlotNavigation(options: {
     return telemetry;
   }
   function applyPose(pose: OrbitPose) {
+    lastRadius = pose.offset.radius;
     controls.target.copy(pose.target);
     camera.position.setFromSpherical(pose.offset).add(controls.target);
     camera.lookAt(controls.target);
@@ -198,7 +286,14 @@ export function createPlotNavigation(options: {
   }
   function advance(time: number) {
     frame = 0;
-    if (flight) {
+    if (wheelTravel) {
+      wheelTravel.time ??= time - 8;
+      const t = Math.min(1, (time - wheelTravel.time) / 120);
+      const radius = THREE.MathUtils.lerp(wheelTravel.from, wheelTravel.to, 1 - (1 - t) ** 3);
+      if (t === 1) wheelTravel = null;
+      applyZoom(radius);
+      if (wheelTravel) requestFrame();
+    } else if (flight) {
       // Scene preparation can be expensive. Start travel at the first display frame.
       flight.time ??= time;
       const progress = (time - flight.time) / 550;
@@ -213,7 +308,9 @@ export function createPlotNavigation(options: {
     } else if (controls.update()) requestFrame();
   }
   function move(pose: OrbitPose, animate: boolean, setRange = true) {
-    if (setRange) controls.maxDistance = Math.max(config.maxDistance, pose.offset.radius * 1.2);
+    zoomOrigin = undefined;
+    wheelTravel = null;
+    if (setRange) controls.maxDistance = Math.max(config.maxDistance, seaAir ? detailRange * 3.5 : 0, pose.offset.radius * 1.2);
     if (animate && !reduced) {
       flight = { start: orbitPose(camera.position, controls.target), end: pose, time: null };
       requestFrame();
@@ -230,14 +327,31 @@ export function createPlotNavigation(options: {
     const hull = sampleFormationMotion(transition, options.elapsed(), reduced);
     return shipFocusPose(unit, hull.position, hull.heading, openAspect);
   }
-  function groupPose(base: OrbitPose) {
+  // The same distance parameter determines aim and tilt in either direction.
+  // Thresholds for the layer label have no effect on the camera transform.
+  function zoomWeight(radius: number) {
+    return THREE.MathUtils.smoothstep(Math.log(radius / detailRange), Math.log(0.7), Math.log(2.7));
+  }
+  function openingPose() {
+    if (initialLayer === "air") {
+      const close = ship ? focusPose(ship) : orbitPose(new THREE.Vector3(...VIEW_CONFIG.surface.camera), new THREE.Vector3(...VIEW_CONFIG.surface.target));
+      const radius = detailRange * 2.25;
+      const lift = zoomWeight(radius) - zoomWeight(detailRange);
+      close.target.y += detailRange * 0.09 * lift;
+      close.offset.set(radius, close.offset.phi - 0.66 * lift,
+        memory.last?.layer === "surface" ? memory.last.pose.offset.theta : close.offset.theta);
+      return groupPose(close, true);
+    }
+    return members.length === 1 && ship ? focusPose(ship) : groupPose(defaultPose);
+  }
+  function groupPose(base: OrbitPose, anchored = false) {
     if (!members.length) return base;
     const center = new THREE.Box3();
     for (const member of members) center.expandByPoint(worldPoint.fromArray(member.position));
-    const target = center.getCenter(new THREE.Vector3());
+    const target = anchored ? base.target : center.getCenter(new THREE.Vector3());
     const fitCamera = camera.clone();
     fitCamera.aspect = openAspect;
-    const minimumRange = layer === "air" ? base.offset.radius : config.minDistance;
+    const minimumRange = anchored ? base.offset.radius : config.minDistance;
     fitCamera.position.setFromSpherical(base.offset).setLength(minimumRange).add(target);
     const distance = formationFrameDistance(fitCamera, target, motion, options.elapsed(), layer);
     return { target, offset: base.offset.clone().set(distance, base.offset.phi, base.offset.theta) };
@@ -254,6 +368,7 @@ export function createPlotNavigation(options: {
     previousLeft = left;
     previousOpen = open;
     openAspect = open / height;
+    if (seaAir) detailRange = ship ? focusPose(ship).offset.radius : 25;
     camera.aspect = width / height;
     // Shift the principal point into the uncovered plot while retaining the full-bleed canvas.
     // The sidebar obscures the same part of an empty sea as an occupied sea.
@@ -268,12 +383,12 @@ export function createPlotNavigation(options: {
       // A first single ship gets a close view; imported or bulk-selected fleets
       // retain the complete formation overview. Manual orbit survives roster edits.
       if (!manual && (!saved || saved.roster !== roster)) {
-        destination = members.length === 1 && ship ? focusPose(ship) : groupPose(defaultPose);
+        destination = openingPose();
       }
       const returning = memory.last && (memory.last.layer !== layer || memory.last.pose !== destination);
       move(destination, Boolean(returning));
     } else if (!manual && members.length) {
-      move(members.length === 1 && ship ? focusPose(ship) : groupPose(defaultPose), false);
+      move(openingPose(), false);
     } else {
       report();
       options.onStillFrame();
@@ -281,9 +396,65 @@ export function createPlotNavigation(options: {
   }
   function interrupt() {
     flight = null;
+    wheelTravel = null;
     manual = true;
   }
+  function changeZoomLayer(next: SeaAirLayer) {
+    if (zoomLayer === next) return;
+    zoomLayer = next;
+    options.onZoomLayer(next);
+  }
+  function followZoom(previous: number, radius: number) {
+    if (!zoomLayer || previous <= 0 || Math.abs(radius - previous) < 0.00001) return;
+    if (!zoomOrigin) {
+      zoomOrigin = orbitPose(camera.position, controls.target);
+      zoomOrigin.offset.radius = previous;
+    }
+    const origin = zoomOrigin;
+    const rise = zoomWeight(radius) - zoomWeight(origin.offset.radius);
+    zoomPose.target.copy(origin.target);
+    // A manually arranged fleet can start with its center away from the hull.
+    // Bring the hull into the center progressively on the way in.
+    if (ship && radius < origin.offset.radius) {
+      const near = Math.min(detailRange, origin.offset.radius * 0.72);
+      const blend = 1 - THREE.MathUtils.smoothstep(radius, near, origin.offset.radius);
+      const hull = focusPose(ship);
+      zoomPose.target.x = THREE.MathUtils.lerp(origin.target.x, hull.target.x, blend);
+      zoomPose.target.z = THREE.MathUtils.lerp(origin.target.z, hull.target.z, blend);
+    }
+    zoomPose.target.y += detailRange * 0.09 * rise;
+    zoomPose.offset.set(radius, THREE.MathUtils.clamp(origin.offset.phi - 0.66 * rise,
+      controls.minPolarAngle, controls.maxPolarAngle), origin.offset.theta);
+    applyPose(zoomPose);
+    if (radius > previous && radius >= detailRange * 1.85) changeZoomLayer("air");
+    if (radius < previous && radius <= detailRange * 1.48) changeZoomLayer("surface");
+  }
+  function applyZoom(radius: number) {
+    const previous = controls.getDistance();
+    followZoom(previous, THREE.MathUtils.clamp(radius, controls.minDistance, controls.maxDistance));
+    controls.update();
+    report();
+    options.onStillFrame();
+  }
+  function zoomTo(radius: number) {
+    interrupt();
+    applyZoom(radius);
+  }
+  function easeWheel(delta: number) {
+    const from = controls.getDistance();
+    const accumulated = wheelTravel?.to ?? from;
+    const to = THREE.MathUtils.clamp(accumulated * 0.95 ** (-0.02 * delta), controls.minDistance, controls.maxDistance);
+    interrupt();
+    wheelTravel = { from, to, time: null };
+    requestFrame();
+  }
   function onChange() {
+    const radius = controls.getDistance();
+    if (zoomLayer && !flight && lastRadius > 0) {
+      if (Math.abs(radius - lastRadius) > 0.00001) followZoom(lastRadius, radius);
+      else if (zoomOrigin && (Math.abs(controls.getPolarAngle() - zoomPose.offset.phi) > 0.0001
+        || Math.abs(controls.getAzimuthalAngle() - zoomPose.offset.theta) > 0.0001)) zoomOrigin = undefined;
+    }
     report();
     options.onStillFrame();
     requestFrame();
@@ -291,6 +462,7 @@ export function createPlotNavigation(options: {
   function focus() {
     if (!ship || !initialized) return;
     manual = true;
+    if (seaAir) changeZoomLayer("surface");
     move(focusPose(ship), true);
     options.onKey(`Focused on ${ship.type.replaceAll("-", " ")}.`);
   }
@@ -341,15 +513,21 @@ export function createPlotNavigation(options: {
     interrupt();
     const pose = orbitPose(camera.position, controls.target);
     const offset = pose.offset;
-    if (event.key === "ArrowLeft") offset.theta -= 0.12;
-    if (event.key === "ArrowRight") offset.theta += 0.12;
-    if (event.key === "ArrowUp") offset.phi -= 0.08;
-    if (event.key === "ArrowDown") offset.phi += 0.08;
-    if (event.key === "+" || event.key === "=") offset.radius -= 1.5;
-    if (event.key === "-" || event.key === "_") offset.radius += 1.5;
-    offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
-    offset.radius = THREE.MathUtils.clamp(offset.radius, controls.minDistance, controls.maxDistance);
-    move(pose, false, false);
+    const zoomIn = event.key === "+" || event.key === "=";
+    const zoomOut = event.key === "-" || event.key === "_";
+    if (seaAir && (zoomIn || zoomOut)) {
+      applyZoom(offset.radius * (zoomIn ? 1 / 1.13 : 1.13));
+    } else {
+      if (event.key === "ArrowLeft") offset.theta -= 0.12;
+      if (event.key === "ArrowRight") offset.theta += 0.12;
+      if (event.key === "ArrowUp") offset.phi -= 0.08;
+      if (event.key === "ArrowDown") offset.phi += 0.08;
+      if (zoomIn) offset.radius -= 1.5;
+      if (zoomOut) offset.radius += 1.5;
+      offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
+      offset.radius = THREE.MathUtils.clamp(offset.radius, controls.minDistance, controls.maxDistance);
+      move(pose, false, false);
+    }
     const telemetry = report();
     options.onKey(`View ${telemetry.heading} degrees ${telemetry.direction}, elevation ${telemetry.elevation} degrees, range ${telemetry.distance.toFixed(1)}.`);
   }
@@ -360,7 +538,8 @@ export function createPlotNavigation(options: {
   container.addEventListener("pointermove", pointerMove);
   container.addEventListener("pointerup", pointerUp);
   container.addEventListener("pointercancel", cancelTap);
-  const unbindLayerGestures = bindLayerGestures(container, controls, memory, options.onLayerStep);
+  const unbindLayerGestures = bindLayerGestures(container, controls, memory, options.onLayerStep,
+    seaAir ? zoomTo : undefined, seaAir && !reduced ? easeWheel : undefined);
   resize();
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -376,8 +555,9 @@ export function createPlotNavigation(options: {
     dispose() {
       if (initialized) {
         const current = orbitPose(camera.position, controls.target);
-        memory.views[layer] = { pose: flight?.end ?? current, roster, manual, shipKey };
-        memory.last = { layer, pose: current };
+        const currentLayer = zoomLayer ?? layer;
+        memory.views[currentLayer] = { pose: flight?.end ?? current, roster, manual, shipKey };
+        memory.last = { layer: currentLayer, pose: current };
       }
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -390,6 +570,7 @@ export function createPlotNavigation(options: {
       controls.removeEventListener("change", onChange);
       controls.removeEventListener("start", interrupt);
       controls.dispose();
+      fallback.style.removeProperty("--plot-horizon");
     },
   };
 }
