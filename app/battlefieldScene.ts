@@ -986,6 +986,7 @@ export type AtmosphereRuntime = {
 };
 
 export type SceneContents = {
+  setAboveWaterView: (layer: "surface" | "air") => void;
   skyCanopy: THREE.Mesh | null;
   water: THREE.Mesh;
   waterGeometry: THREE.PlaneGeometry;
@@ -1066,7 +1067,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   waterGeometry.computeVertexNormals();
   const waterMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.46, metalness: 0.05, transparent: true, vertexColors: true, flatShading: true,
-    opacity: viewLayer === "subsurface" ? 0.38 : viewLayer === "air" || viewLayer === "sky" ? 0.82 : 0.96,
+    opacity: viewLayer === "subsurface" ? 0.38 : viewLayer === "sky" ? 0.82 : 0.96,
     depthWrite: viewLayer !== "subsurface",
     side: THREE.DoubleSide,
   });
@@ -1265,10 +1266,30 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     aircraft.push(craft);
   });
 
-  contactsForView(contactPlan, viewLayer).forEach((contact) => scene.add(createUnknownContact(contact, theme)));
+  // Both perspectives share the same water, formations and weather. Only
+  // the markers from the current disclosed contact domain change with the view.
+  const aboveWaterContacts = new Map<"surface" | "air", THREE.Group>();
+  if (viewLayer === "surface" || viewLayer === "air") {
+    for (const layer of ["surface", "air"] as const) {
+      const estimates = contactsForView(contactPlan, layer);
+      if (!estimates.length) continue;
+      const markers = new THREE.Group();
+      markers.name = `disclosed-${layer}-contacts`;
+      markers.visible = layer === viewLayer;
+      for (const estimate of estimates) markers.add(createUnknownContact(estimate, theme));
+      aboveWaterContacts.set(layer, markers);
+      scene.add(markers);
+    }
+  } else {
+    contactsForView(contactPlan, viewLayer).forEach((contact) => scene.add(createUnknownContact(contact, theme)));
+  }
+  function setAboveWaterView(layer: "surface" | "air") {
+    for (const [domain, markers] of aboveWaterContacts) markers.visible = domain === layer;
+  }
   const atmosphere = createAtmosphereRuntime(scene, atmospherePlan, theme, time, viewLayer);
 
   return {
+    setAboveWaterView,
     skyCanopy,
     water,
     waterGeometry,

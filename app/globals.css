@@ -265,10 +265,10 @@ button { font: inherit; }
 .battlefield-canvas canvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; }
 .battlefield-canvas[data-webgl="initializing"] > canvas,
 .battlefield-canvas[data-webgl="unavailable"] > canvas { visibility: hidden; }
-.fallback-scene { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, #233949 0%, #284554 37%, #274858 38%, #1c3849 100%); perspective: 800px; }
-.theme-light .fallback-scene { background: linear-gradient(180deg, #b8d1d4 0%, #a8c8ca 37%, #79a8ae 38%, #608e98 100%); }
-.fallback-horizon { position: absolute; z-index: 1; left: 0; right: 0; top: 37%; height: 1px; background: rgba(220,238,237,0.24); box-shadow: 0 0 26px rgba(220,238,237,0.14); }
-.fallback-celestial-reflection { position: absolute; z-index: 1; left: 43%; top: 38%; width: 14%; height: 45%; display: grid; justify-items: center; align-content: space-around; transform: perspective(300px) rotateX(48deg); opacity: .64; pointer-events: none; }
+.fallback-scene { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, #233949 0%, #284554 var(--plot-horizon, 37%), #274858 calc(var(--plot-horizon, 37%) + 1%), #1c3849 100%); perspective: 800px; }
+.theme-light .fallback-scene { background: linear-gradient(180deg, #b8d1d4 0%, #a8c8ca var(--plot-horizon, 37%), #79a8ae calc(var(--plot-horizon, 37%) + 1%), #608e98 100%); }
+.fallback-horizon { position: absolute; z-index: 1; left: 0; right: 0; top: var(--plot-horizon, 37%); height: 1px; background: rgba(220,238,237,0.24); box-shadow: 0 0 26px rgba(220,238,237,0.14); }
+.fallback-celestial-reflection { position: absolute; z-index: 1; left: 43%; top: calc(var(--plot-horizon, 37%) + 1%); width: 14%; height: 45%; display: grid; justify-items: center; align-content: space-around; transform: perspective(300px) rotateX(48deg); opacity: .64; pointer-events: none; }
 .fallback-celestial-reflection i { display: block; height: 6px; width: calc(18% + var(--facet-index, 0) * 7%); min-width: 16px; background: #ffedaf; clip-path: polygon(8% 45%, 50% 0, 94% 38%, 71% 100%, 18% 84%); filter: drop-shadow(0 0 5px rgba(255,226,163,.68)); }
 .fallback-celestial-reflection.moon i { background: #d7eaff; filter: drop-shadow(0 0 5px rgba(194,222,255,.62)); }
 .fallback-celestial-reflection i:nth-child(1){--facet-index:0}.fallback-celestial-reflection i:nth-child(2){--facet-index:1}.fallback-celestial-reflection i:nth-child(3){--facet-index:2}.fallback-celestial-reflection i:nth-child(4){--facet-index:3}.fallback-celestial-reflection i:nth-child(5){--facet-index:4}
@@ -344,7 +344,7 @@ button { font: inherit; }
 }
 .fallback-stars, .fallback-sea-life, .fallback-wildlife { display: none; position: absolute; inset: 0; overflow: hidden; }
 .fallback-stars { z-index: 0; isolation: isolate; }
-.fallback-warm-sky { position: absolute; inset: 0 0 63%; pointer-events: none; }
+.fallback-warm-sky { position: absolute; inset: 0 0 calc(100% - var(--plot-horizon, 37%)); pointer-events: none; }
 .layer-stars .fallback-warm-sky { bottom: 0; }
 .layer-stars .fallback-scene { background: linear-gradient(148deg, transparent 0 43%, rgba(188,170,218,.12) 44% 47%, transparent 48%), linear-gradient(28deg, transparent 0 58%, rgba(121,200,198,.1) 59% 62%, transparent 63%), linear-gradient(155deg, #302d50 0%, #3d4364 42%, #604b62 69%, #31535e 100%); }
 .theme-light .layer-stars .fallback-scene { background: linear-gradient(148deg, transparent 0 43%, rgba(239,211,237,.22) 44% 47%, transparent 48%), linear-gradient(28deg, transparent 0 58%, rgba(184,229,217,.2) 59% 62%, transparent 63%), linear-gradient(155deg, #555b7d 0%, #6b7191 42%, #8b6e83 69%, #557b82 100%); }
@@ -1617,7 +1617,7 @@ details:not([open]) > .legend-items { display: none; }
 .credits-grid p, .credits-dialog > p { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .credit-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .credit-links a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font: 700 11px var(--font-data); letter-spacing: .06em; text-decoration: none; }
-.fallback-waves { position: absolute; z-index: 1; inset: 43% -24% -24%; opacity: .52; transform: rotate(var(--wave-heading)); background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(212,240,232,.18) 22px, transparent 24px 43px); mask-image: repeating-linear-gradient(104deg, transparent 0, #000 7%, #000 12%, transparent 18%, #000 24%, transparent 29%); clip-path: polygon(0 4%, 8% 0, 16% 6%, 25% 1%, 35% 8%, 46% 2%, 58% 9%, 69% 3%, 81% 10%, 91% 4%, 100% 8%, 100% 100%, 0 100%); animation: wave-drift var(--wave-duration, 7s) linear infinite; }
+.fallback-waves { position: absolute; z-index: 1; inset: calc(var(--plot-horizon, 37%) + 6%) -24% -24%; opacity: .52; transform: rotate(var(--wave-heading)); background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(212,240,232,.18) 22px, transparent 24px 43px); mask-image: repeating-linear-gradient(104deg, transparent 0, #000 7%, #000 12%, transparent 18%, #000 24%, transparent 29%); clip-path: polygon(0 4%, 8% 0, 16% 6%, 25% 1%, 35% 8%, 46% 2%, 58% 9%, 69% 3%, 81% 10%, 91% 4%, 100% 8%, 100% 100%, 0 100%); animation: wave-drift var(--wave-duration, 7s) linear infinite; }
 .fallback-waves.rain, .fallback-waves.snow { animation-duration: 4.6s; opacity: .56; }
 .fallback-waves.storm { animation-duration: 2.7s; opacity: .68; }
 .fallback-waves i { position: absolute; left: -5%; right: -5%; height: 17%; border-top: 3px solid rgba(242,250,247,calc(.08 + var(--whitecap-opacity) * .72)); clip-path: polygon(0 42%, 8% 25%, 17% 58%, 27% 16%, 38% 67%, 49% 21%, 61% 61%, 72% 13%, 84% 55%, 94% 18%, 100% 44%, 100% 74%, 91% 47%, 82% 82%, 69% 40%, 58% 89%, 46% 43%, 34% 86%, 21% 46%, 10% 78%, 0 59%); filter: drop-shadow(0 2px 3px rgba(237,248,245,.22)); animation: wave-lip calc(var(--wave-duration, 7s) * 1.22) linear infinite; }

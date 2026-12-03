@@ -23,7 +23,7 @@ position or precise pointer input.
 
 ## Tactical plot
 
-- Hold **Shift** and scroll over the scene, swipe vertically with two fingers, or focus the plot and press **Page Up / Page Down** to change layers. Scroll or pinch to zoom. Drag with one finger or use the arrow keys to look around.
+- Scroll down or pinch your fingers together to rise from the ship into Air. Scroll up or spread your fingers to return to the ship. Hold **Shift** and scroll over the scene, swipe vertically with two fingers, or focus the plot and press **Page Up / Page Down** to step through all five layers. Drag with one finger or use the arrow keys to look around.
 - The current layer appears on **Plot**. Open it to pick **Stars**, **Sky**, **Air**, **Surface**, or **Subsurface** directly. On a phone, open **Plot** and choose **View**.
 - Adding your first surface ship frames it in the open part of the plot. Double-click or double-tap the water, press **F** on the focused plot, or choose **Focus ship** in the plot data to frame it again.
 

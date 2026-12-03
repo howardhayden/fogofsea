@@ -126,7 +126,7 @@ The player may return to planning without penalty. Starting command creates the 
 
 ### 7.1 View controls
 
-The closed Plot control names the current view. Shift-scroll, a vertical two-finger swipe, or Page Up and Page Down step through Stars, Sky, Air, Surface, and Subsurface. Plot data lists all five destinations. Drag or use the arrow keys to rotate within the current view.
+Ordinary scrolling and pinching move the camera between the near-ship Surface view and an aerial overview. The ship and horizon stay in the same scene throughout the gesture. The closed Plot control names the current view. Shift-scroll, a vertical two-finger swipe, or Page Up and Page Down step through Stars, Sky, Air, Surface, and Subsurface. Plot data lists all five destinations. Drag or use the arrow keys to rotate within the current view.
 
 ### 7.2 Camera controls
 
