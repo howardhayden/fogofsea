@@ -1488,6 +1488,12 @@ test("tablet Command leaves both sidebars clear while every Plot action stays re
     }
     const metrics = await detail.evaluate((element) => ({ client: element.clientWidth, content: element.scrollWidth }));
     expect(metrics.content - metrics.client, `${width}px menu horizontal overflow`).toBeLessThanOrEqual(1);
+    const subsurface = detail.getByRole("button", { name: "subsurface", exact: true });
+    expect(await subsurface.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    }), `${width}px Subsurface label stays on one line`).toBe(1);
     for (const action of await detail.getByRole("button").all()) {
       await action.scrollIntoViewIfNeeded();
       await action.click({ trial: true });

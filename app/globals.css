@@ -1698,6 +1698,8 @@ details:not([open]) > .legend-items { display: none; }
   .workspace.phase-command .depth-control {
     grid-template-columns: repeat(auto-fit, minmax(min(56px, 100%), 1fr));
   }
+  .workspace.phase-command .depth-control button:last-child { grid-column: span 2; }
+  .workspace.phase-command .plot-data-details > strong { text-wrap: balance; }
   .workspace.phase-command .plot-data-telemetry { flex-wrap: wrap; gap: 4px; }
   .workspace.phase-command .sky-readout,
   .workspace.phase-command .environment-readout { display: none; }
