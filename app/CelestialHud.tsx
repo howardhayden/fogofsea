@@ -45,6 +45,7 @@ export default function CelestialHud({
       <span id="sky-model-note" className="visually-hidden">{description}</span>
 
       <div
+        id="plot-celestial"
         className="sky-readout"
         data-expanded={open ? "true" : "false"}
         data-current-phase={currentPhaseContentActive ? "true" : "false"}

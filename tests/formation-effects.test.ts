@@ -5,7 +5,30 @@ import {
   createFormationEffects, FORMATION_EFFECT_LIMITS, updateFormationEffects,
   type FormationEffectUnit,
 } from "../app/formationEffects";
+import { createSternWake, fitWakeToWater } from "../app/maritimeArt";
 import { attachDreamEmission, createDreamEmissionProfile, type DreamEmissionRuntime } from "../app/dreamEmission";
+
+test("a stationary carrier's broken wake sits on the rendered water triangles", () => {
+  const water = new THREE.PlaneGeometry(12, 12, 3, 3);
+  const surface = water.getAttribute("position");
+  for (let i = 0; i < surface.count; i++) {
+    surface.setZ(i, surface.getX(i) * 0.08 + surface.getY(i) * 0.12);
+  }
+  const group = new THREE.Group();
+  const wake = createSternWake(1.6, false);
+  group.add(wake);
+  group.position.set(1, 0.38, 0.6);
+  group.rotation.y = 0.32;
+  fitWakeToWater(wake, water);
+  const vertices = wake.geometry.getAttribute("position");
+  const at = new THREE.Vector3();
+  for (let i = 0; i < vertices.count; i++) {
+    at.fromBufferAttribute(vertices, i).applyMatrix4(wake.matrixWorld);
+    const waterline = at.x * 0.08 - at.z * 0.12;
+    assert.ok(Math.abs(at.y - waterline - 0.025) < 1e-6);
+  }
+  assert.equal(wake.geometry.getAttribute("color").itemSize, 4);
+});
 
 function subject(domain: FormationEffectUnit["domain"], rotor = false): FormationEffectUnit {
   const group = new THREE.Group();

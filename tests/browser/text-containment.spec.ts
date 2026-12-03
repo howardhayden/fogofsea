@@ -347,6 +347,8 @@ async function auditCompactReadoutBudget(page: Page, state: string, evidence: un
 }
 
 async function auditOpenedTacticalReadouts(page: Page, state: string, evidence: unknown[]) {
+  const plotMenu = page.getByRole("button", { name: "Plot", exact: true });
+  if (await plotMenu.isVisible() && await plotMenu.getAttribute("aria-expanded") === "false") await plotMenu.click();
   const viewMap = page.locator(".depth-control");
   if (await viewMap.isVisible()) await expectPerceptibleGlass(viewMap, `${state}-view-map`, evidence);
 

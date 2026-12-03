@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createPlotCamera } from "../app/plotNavigation";
 import test from "node:test";
 import {
   perspectiveSolidAngle, referenceFieldCount, referenceFieldPinpoints, referenceProjectedArea,
@@ -9,8 +9,10 @@ import {
 const minimum = STARFIELD_DENSITY_REFERENCE.minimumPinpoints;
 
 test("MOBILE-GATE-01: reference FOV is bound to the actual application camera", () => {
-  const source = readFileSync(new URL("../app/Battlefield.tsx", import.meta.url), "utf8");
-  assert.match(source, /new THREE\.PerspectiveCamera\(42, container\.clientWidth \/ container\.clientHeight,/);
+  const camera = createPlotCamera(375, 765);
+  assert.equal(camera.fov, STARFIELD_DENSITY_REFERENCE.verticalFovDegrees);
+  assert.equal(camera.aspect, 375 / 765);
+  assert.equal(createPlotCamera(0, 0).aspect, 1);
   assert.equal(STARFIELD_DENSITY_REFERENCE.verticalFovDegrees, 42);
   assert.equal(minimum, 300);
 });

@@ -368,6 +368,13 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   const contactDisclosure = page.locator(".legend");
   const contactTrigger = contactDisclosure.locator(":scope > summary");
 
+  const plotMenu = plot.getByRole("button", { name: "Plot", exact: true });
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "false");
+  await expect(plotTrigger).toBeHidden();
+  await expect(page.getByRole("group", { name: "Time of day" })).toBeVisible();
+  await plotMenu.press("Enter");
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "true");
+
   for (const trigger of [plotTrigger, skyTrigger, environmentTrigger, contactTrigger]) {
     await expect(trigger).toHaveAccessibleName(/\S+/);
   }
@@ -419,6 +426,12 @@ test("all compact tactical disclosures are named, keyboard operable, and mutuall
   await contactTrigger.press("Enter");
   await expect(contactDisclosure).not.toHaveAttribute("open", "");
   await expect(plot).toHaveAttribute("data-hud-open", "none");
+  await contactTrigger.press("Enter");
+  await contactTrigger.press("Escape");
+  await expect(plotMenu).toBeFocused();
+  await expect(plotMenu).toHaveAttribute("aria-expanded", "false");
+  await expect(contactTrigger).toBeHidden();
+  await expect(page.locator(".depth-control")).toBeVisible();
   await expectSemanticDom(page, "compact tactical disclosures");
 });
 

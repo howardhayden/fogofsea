@@ -12,6 +12,20 @@ import {
   type DreamEmissionRuntime, type DreamSourcePart,
 } from "./dreamEmission";
 
+/** A glow tile is a crop of the displayed projection. The full scene may
+ * already use an off-axis viewport to center ships beside the roster. */
+export function setGlowCaptureView(cropCamera: THREE.PerspectiveCamera, camera: THREE.PerspectiveCamera,
+  buffer: THREE.Vector2, rect: THREE.Vector4) {
+  cropCamera.copy(camera, false);
+  const parent = camera.view?.enabled ? camera.view : null;
+  const scaleX = (parent?.width ?? buffer.x) / buffer.x;
+  const scaleY = (parent?.height ?? buffer.y) / buffer.y;
+  cropCamera.setViewOffset(parent?.fullWidth ?? buffer.x, parent?.fullHeight ?? buffer.y,
+    (parent?.offsetX ?? 0) + rect.x * scaleX,
+    (parent?.offsetY ?? 0) + (buffer.y - rect.y - rect.w) * scaleY,
+    rect.z * scaleX, rect.w * scaleY);
+}
+
 const FULLSCREEN_VERTEX = `
   varying vec2 vUv;
   void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
@@ -588,9 +602,7 @@ export class DreamGlowRenderer {
         this.captureRect.copy(entry.captureRect);
         this.sourceBounds.copy(entry.sourceBounds);
         subject.scene.fog = scene.fog;
-        this.cropCamera.copy(camera, false);
-        this.cropCamera.setViewOffset(this.fullSize.x, this.fullSize.y, this.captureRect.x,
-          this.fullSize.y - this.captureRect.y - this.captureRect.w, this.captureRect.z, this.captureRect.w);
+        setGlowCaptureView(this.cropCamera, camera, this.fullSize, this.captureRect);
         entry.target.viewport.set(0, 0, this.captureRect.z, this.captureRect.w);
         renderer.setScissorTest(false);
         renderer.setRenderTarget(entry.target);

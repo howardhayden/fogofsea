@@ -936,8 +936,14 @@ test("mobile workspace renders only the chosen view instead of stacking every pa
   await completeStrategicChoices(page);
   await page.getByRole("button", { name: "CONTINUE TO FORCE DESIGN" }).click();
   await expectOnlyMobileRegion(page, ".force-panel");
+  await page.getByRole("button", { name: "Add one Fleet aviation ship" }).click();
   await chooseMobileView(page, "VISUALIZATION");
   await expectOnlyMobileRegion(page, ".tactical-panel");
+  const focusShip = page.getByRole("button", { name: "Focus ship" });
+  await expect(focusShip).toBeVisible();
+  const controls = await layoutRects(page, [".tactical-panel", ".battlefield-focus-ship", ".depth-control"]);
+  expectContained(controls[".battlefield-focus-ship"], controls[".tactical-panel"], "Focus ship");
+  expectNoIntersection(controls[".battlefield-focus-ship"], controls[".depth-control"], "Focus ship and view layers");
   await chooseMobileView(page, "REVISE MISSION & DECISIONS");
   await expectOnlyMobileRegion(page, ".decision-workflow");
   await chooseMobileView(page, "MISSION BRIEF");
@@ -949,6 +955,7 @@ test("320 pixel visualization keeps the compact information rail and plot contro
   await openSession(page);
   await chooseMobileView(page, "VISUALIZATION");
   await page.getByRole("button", { name: "stars", exact: true }).click();
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
 
   const selectors = [
     ".tactical-panel",
@@ -961,6 +968,16 @@ test("320 pixel visualization keeps the compact information rail and plot contro
   ] as const;
   const rects = await layoutRects(page, selectors);
   const tactical = rects[".tactical-panel"];
+  const plotButton = await layoutRects(page, [".mobile-plot-menu"]);
+  expectNoIntersection(plotButton[".mobile-plot-menu"], rects[".time-control"], "Plot and the day selector");
+  for (const button of await page.locator(".depth-control > button").all()) {
+    const lineCount = await button.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    });
+    expect(lineCount, "each layer name fits on one line").toBe(1);
+  }
 
   for (const selector of selectors.slice(1)) expectContained(rects[selector], tactical, selector);
   expect(rects[".plot-data-readout"].top - rects[".time-control"].bottom).toBeGreaterThanOrEqual(8);
@@ -1039,6 +1056,7 @@ test("1134 by 1606 Retina-equivalent portrait keeps visualization controls and r
   await chooseMobileView(page, "VISUALIZATION");
   await expectOnlyMobileRegion(page, ".tactical-panel");
   await page.getByRole("button", { name: "stars", exact: true }).click();
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
 
   const selectors = [
     ".tactical-panel",
@@ -1143,6 +1161,7 @@ test("compact HUD accordion presents one closable information surface at a time"
     await page.setViewportSize(viewport);
     await openSession(page);
     await chooseMobileView(page, "VISUALIZATION");
+    await page.getByRole("button", { name: "Plot", exact: true }).click();
     const environmentLayer = viewport.height <= 560 ? "subsurface" : "stars";
     await page.getByRole("button", { name: environmentLayer, exact: true }).click();
     await expect(page.locator(environmentLayer === "stars" ? ".star-environment-readout" : ".life-environment-readout")).toBeVisible();
@@ -1318,7 +1337,10 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
 
     const readout = page.locator(".sky-readout");
     const toggle = page.getByRole("button", { name: "Show Sun position recap" });
@@ -1357,7 +1379,10 @@ test("view map and Sun or Moon recap remain perceptible directional glass in bot
   for (const viewport of [screenshotViewports.desktop, { width: 320, height: 800 }, screenshotViewports.portrait]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
     await page.getByRole("button", { name: "night", exact: true }).click();
 
     for (const theme of ["dark", "light"] as const) {
@@ -1491,7 +1516,10 @@ test("below-horizon direction is integrated into one toggleable celestial surfac
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);
-    if (viewport.width <= 760) await chooseMobileView(page, "VISUALIZATION");
+    if (viewport.width <= 760) {
+      await chooseMobileView(page, "VISUALIZATION");
+      await page.getByRole("button", { name: "Plot", exact: true }).click();
+    }
     await page.getByRole("button", { name: "night", exact: true }).click();
     const readout = page.locator(".sky-readout");
     await expect(readout).toHaveAttribute("data-expanded", "false");
