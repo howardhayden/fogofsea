@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { addCrestDetail, colorIceFaces, createSternWake, createSurfaceHull, updateOceanSurface } from "./maritimeArt";
+import { addCrestDetail, colorIceFaces, createAirframe, createRotor, createSternWake, createWhitecapGeometry, createSubmersibleHull, createSurfaceHull, updateOceanSurface } from "./maritimeArt";
 import {
   seededRandom,
   stableSeed,
@@ -30,6 +30,7 @@ import { wildlifeForView, type VisibleWildlife, type WildlifePlan, type Wildlife
 import { createSeaLife } from "./seaLifeBehavior";
 import { createWildlifeAvatar } from "./wildlifeAvatar";
 import { addSkyTexture, skyCanopyColors } from "./skyAtmosphere";
+import { nightSkyPaintStrength, paintNightCanopy } from "./nightSkyPaint";
 import { STAR_ATMOSPHERE_DEFAULTS } from "./starAtmosphere";
 import { createFormationPlan, type FormationUnit } from "./formation";
 
@@ -68,14 +69,7 @@ function createShip(type: string, color: number, time: BattlefieldTime) {
   const aviation = AVIATION_SHIPS.includes(type);
   const scale = aviation ? 1.6 : submarine ? 0.75 : 1;
   if (submarine) {
-    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 1.41, 4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x486b77, roughness: 0.66, flatShading: true }));
-    hull.rotation.z = Math.PI / 2;
-    hull.scale.x = 0.72;
-    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.23),
-      new THREE.MeshStandardMaterial({ color: 0x8ca7ad, roughness: 0.76 }));
-    sail.position.set(0.10, 0.32, 0);
-    group.add(hull, sail);
+    group.add(createSubmersibleHull(type === "long-endurance-submarine", time === "night"));
   } else {
     const support = type === "undersea-systems-tender" || type === "autonomous-mine-support-ship";
     group.add(createSurfaceHull(aviation, support, color, time === "night"));
@@ -94,31 +88,19 @@ function createShip(type: string, color: number, time: BattlefieldTime) {
   return group;
 }
 
-function createAircraft(type: string, color: number) {
+function createAircraft(type: string, color: number, time: BattlefieldTime) {
   const group = new THREE.Group();
   const rotorcraft = ROTORCRAFT.includes(type);
-  const uncrewed = type.includes("uncrewed");
-  const scale = uncrewed ? 0.78 : 1;
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.12 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * scale, 0.82 * scale, 4, 7), material);
-  body.rotation.z = Math.PI / 2;
-  group.add(body);
-
+  const scale = type.includes("uncrewed") ? 0.78 : 1;
+  const airframe = createAirframe(type, rotorcraft, color, time === "night");
+  airframe.scale.setScalar(scale);
+  group.add(airframe);
   if (rotorcraft) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.9 * scale, 0.07, 0.08), material);
-    tail.position.x = -0.6 * scale;
-    group.add(tail);
-    const rotor = new THREE.Mesh(new THREE.BoxGeometry(1.55 * scale, 0.025, 0.07), new THREE.MeshBasicMaterial({ color: 0x52646a }));
-    rotor.position.y = 0.24;
+    const rotor = createRotor();
+    rotor.scale.setScalar(scale);
+    rotor.position.set(0.03 * scale, 0.32 * scale, 0);
     group.add(rotor);
     group.userData.rotor = rotor;
-  } else {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.55 * scale, 0.045, 1.35 * scale), material);
-    wing.position.x = -0.04;
-    group.add(wing);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.26 * scale, 0.04, 0.58 * scale), material);
-    tail.position.x = -0.58 * scale;
-    group.add(tail);
   }
 
   const ring = new THREE.Mesh(
@@ -583,77 +565,110 @@ function cloudFacetColor(theme: BattlefieldTheme, regime: CloudRegime, time: Bat
   return color;
 }
 
-/** One continuous, faceted meteorological shell. Low-frequency deformation is
- * applied before tessellation is split into flat-colored triangles, avoiding
- * the translucent piles of icospheres that read as bubbles. */
+/** A rolling cloud bank with wind-torn skirts. The crown and thin fading
+ * scud share a single geometry and material, including over stormy water. */
 export function createCloudMassGeometry(mass: CloudMassPlan, regime: CloudRegime) {
-  const indexed = new THREE.IcosahedronGeometry(1, 2);
-  const positions = indexed.getAttribute("position") as THREE.BufferAttribute;
-  const seedPhase = (mass.shapeSeed % 104729) / 104729 * Math.PI * 2;
+  const core = new THREE.IcosahedronGeometry(1, 3);
+  const corePoints = core.getAttribute("position");
+  const phase = (mass.shapeSeed % 104729) / 104729 * Math.PI * 2;
   const layered = regime === "stratus" || regime === "nimbostratus";
   const tower = regime === "cumulonimbus";
-  const cellular = regime === "stratocumulus" || regime === "altocumulus";
-
-  for (let vertex = 0; vertex < positions.count; vertex++) {
-    const direction = new THREE.Vector3(
-      positions.getX(vertex),
-      positions.getY(vertex),
-      positions.getZ(vertex),
-    ).normalize();
-    const azimuth = Math.atan2(direction.z, direction.x);
-    const elevation = Math.asin(direction.y);
-    const broad = Math.sin(azimuth * mass.lobes + seedPhase)
-      * Math.cos(elevation * (layered ? 2 : 3) - seedPhase * 0.41);
-    const cross = Math.sin(azimuth * (mass.lobes - 2) - elevation * 4 + seedPhase * 1.37);
-    const crown = Math.max(0, direction.y);
-    const billow = 0.5 + broad * 0.3 + cross * 0.2;
-    let radius = 1 + broad * (layered ? 0.08 : 0.15) + cross * (cellular ? 0.085 : 0.055);
-    let horizontal = 1;
-    if (tower) {
-      const anvilOffset = (direction.y - 0.62) / 0.27;
-      const anvil = Math.exp(-(anvilOffset ** 2));
-      horizontal += crown * 0.16 + anvil * 0.34;
-      radius += crown * Math.sin(azimuth * 4 + seedPhase) * 0.08;
-    } else if (!layered) {
-      radius += crown * Math.sin(azimuth * mass.lobes + seedPhase * 0.73) * 0.055;
+  const shoulder = 0.25 + 0.20 * Math.sin(phase);
+  const width = 0.97 + 0.23 * Math.cos(phase * 2.3);
+  const relief = 1.04 + 0.46 * Math.sin(phase * 2.89);
+  const wind = Math.sin(phase) > 0 ? 1 : -1;
+  const direction = new THREE.Vector3();
+  // Several rolling crowns share a shallow, continuous base. Asymmetric
+  // shoulders and a downwind overhang distinguish towers from low layers.
+  for (let i = 0; i < corePoints.count; i++) {
+    direction.fromBufferAttribute(corePoints, i).normalize();
+    const { x, y, z } = direction;
+    const upper = Math.max(0, y);
+    const swell = Math.sin(x * Math.max(2, mass.lobes) + 1.7 * z + phase) * Math.cos(2.6 * z - phase);
+    const flank = 1 + swell * (layered ? 0.028 : 0.074);
+    const crestX = x + z * 0.24;
+    const crown = Math.exp(-13 * (crestX + shoulder) ** 2 - 1.8 * (z + 0.14) ** 2);
+    const sideCrown = Math.exp(-17 * (crestX - 0.39) ** 2 - 2.1 * (z - 0.22) ** 2);
+    const farCrown = Math.exp(-21 * (crestX + 0.81) ** 2 - 1.3 * z * z);
+    const top = layered ? 0.35 + 0.32 * crown + 0.21 * sideCrown + 0.09 * swell
+      : (tower ? 0.76 : 0.45) + (tower ? 1.13 : 0.91) * crown + 0.63 * sideCrown + 0.44 * farCrown + 0.11 * swell;
+    const underfold = Math.exp(-9 * (x + 0.31 * Math.sin(phase)) ** 2 - 1.6 * (z - 0.4) ** 2);
+    const edge = 0.11 * Math.sin(4.6 * x + phase + 1.75 * z) + 0.06 * (x - z);
+    const height = y >= 0 ? y * top + edge * (1 - y)
+      : y * ((layered ? 0.16 : 0.20) + 0.43 * underfold + 0.11 * swell) + edge;
+    const anvil = tower ? Math.exp(-(((y - 0.66) / 0.27) ** 2)) : 0;
+    corePoints.setXYZ(i, width * (x * flank * (1 + 0.30 * anvil) + wind * upper * upper * (tower ? 0.35 : 0.18)),
+      relief * height, z * flank * (1 + 0.15 * anvil));
+  }
+  const vertices = Array.from(corePoints.array);
+  const opacity = Array<number>(corePoints.count).fill(1);
+  core.dispose();
+  const fringe = new THREE.IcosahedronGeometry(1, 1);
+  const fringePoints = fringe.getAttribute("position");
+  const skirts = layered || tower || Math.sin(phase * 2.4) > 0 ? 2 : 1;
+  for (let skirt = 0; skirt < skirts; skirt++) {
+    for (let i = 0; i < fringePoints.count; i++) {
+      direction.fromBufferAttribute(fringePoints, i);
+      const { x, y, z } = direction;
+      const u = (x + 1) / 2;
+      const fold = Math.sin(u * 4.7 + phase + skirt);
+      const lower = -0.12 - Math.sin(Math.PI * u) * (skirt ? 0.30 : 0.24) - u * (0.18 + 0.12 * Math.sin(phase));
+      vertices.push(
+        width * wind * (skirt ? 0.57 - u * 1.81 : -0.46 + u * 1.80),
+        relief * (lower + 0.07 * fold + y * (0.16 - 0.08 * u)),
+        (skirt ? -0.47 : 0.48) + 0.18 * fold + z * (0.29 - 0.13 * u),
+      );
+      opacity.push(0.84 - 0.80 * THREE.MathUtils.smoothstep(u, 0.24, 1));
     }
-    // A calm shallow base and rolling upper relief make this read as one
-    // atmospheric cloud body rather than either a sphere pile or a rock.
-    const vertical = direction.y < 0
-      ? direction.y * (layered ? 0.2 : 0.3) - 0.035
-      : direction.y * (layered ? 0.58 + billow * 0.12 : tower ? 0.95 + billow * 0.34 : 0.76 + billow * 0.28)
-        + crown * crown * (tower ? 0.3 : layered ? 0.08 : 0.17);
-    positions.setXYZ(
-      vertex,
-      direction.x * radius * horizontal,
-      vertical * radius,
-      direction.z * radius * (tower ? 1 + crown * 0.08 : 1),
-    );
   }
-  positions.needsUpdate = true;
-  indexed.computeVertexNormals();
-  const geometry = indexed.index ? indexed.toNonIndexed() : indexed;
-  if (geometry !== indexed) indexed.dispose();
-  const expanded = geometry.getAttribute("position") as THREE.BufferAttribute;
-  const facetShade = new Float32Array(expanded.count);
-  for (let triangle = 0; triangle < expanded.count / 3; triangle++) {
-    const sequence = ((triangle * 19 + mass.shapeSeed * 7) % 17) / 16;
-    const shade = 0.84 + sequence * 0.22;
-    facetShade.fill(shade, triangle * 3, triangle * 3 + 3);
-  }
-  geometry.setAttribute("aFacetShade", new THREE.BufferAttribute(facetShade, 1));
+  fringe.dispose();
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.Float32BufferAttribute(vertices, 3);
+  geometry.setAttribute("position", positions);
+  geometry.setAttribute("aMassOpacity", new THREE.Float32BufferAttribute(opacity, 1));
   geometry.computeVertexNormals();
+  // The source is a non-indexed shell: average the incident facets only for
+  // the cloud's soft light, retaining their true plane normals for the edges.
+  const atPosition = new Map<string, THREE.Vector3>();
+  const keys: string[] = [];
+  const facetShade = new Float32Array(positions.count);
+  const normal = new THREE.Vector3();
+  const sunward = new THREE.Vector3(-0.45, 0.78, 0.43).normalize();
+  const normals = geometry.getAttribute("normal");
+  for (let i = 0; i < positions.count; i += 3) {
+    normal.fromBufferAttribute(normals, i);
+    // A coherent plane of light across adjacent facets, with only a small
+    // tonal step at each edge. Random per-triangle contrast looks like stone.
+    const shade = 0.93 + 0.07 * normal.dot(sunward);
+    facetShade.fill(shade, i, i + 3);
+    for (let vertex = i; vertex < i + 3; vertex++) {
+      const key = [positions.getX(vertex), positions.getY(vertex), positions.getZ(vertex)]
+        .map(value => Math.round(value * 10000)).join(",");
+      keys.push(key);
+      const average = atPosition.get(key);
+      if (average) average.add(normal);
+      else atPosition.set(key, normal.clone());
+    }
+  }
+  for (const normal of atPosition.values()) normal.normalize();
+  const shellNormals = new Float32Array(positions.count * 3);
+  keys.forEach((key, i) => atPosition.get(key)!.toArray(shellNormals, i * 3));
+  geometry.setAttribute("aShellNormal", new THREE.BufferAttribute(shellNormals, 3));
+  geometry.setAttribute("aFacetShade", new THREE.BufferAttribute(facetShade, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
 }
 
 function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: BattlefieldTheme, time: BattlefieldTime) {
+  const shadow = new THREE.Color(time === "night" ? 0x647c97 : time === "dusk" ? 0xae8d9f : time === "dawn" ? 0xa69aa6 : 0x9fb2bd);
+  if (regime === "nimbostratus" || regime === "cumulonimbus") shadow.multiplyScalar(0.77);
   return new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
         uColor: { value: cloudFacetColor(theme, regime, time) },
+        uShadow: { value: shadow },
         uOpacity: { value: mass.opacity },
         uTime: { value: 0 },
         uPhase: { value: mass.phase },
@@ -673,8 +688,11 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
       uniform float uMorphAmplitude;
       uniform float uMorphSpeed;
       attribute float aFacetShade;
+      attribute vec3 aShellNormal;
+      attribute float aMassOpacity;
+      varying float vMassOpacity;
       varying float vFacetShade;
-      varying float vVerticalShade;
+      varying float vBodyLight;
       void main() {
         float breathA = sin(uTime * uBreathSpeed + uPhase);
         float breathB = sin(uTime * uBreathSpeed * 0.61 + uPhase * 1.73);
@@ -686,8 +704,15 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
         transformed.xz *= 1.0 + uBreathAmplitude * (breathA * 0.72 + breathB * 0.28);
         transformed.y *= 1.0 + uBreathAmplitude * (breathB * 0.74 - breathA * 0.22);
         vFacetShade = aFacetShade;
-        vVerticalShade = clamp(position.y * 0.16 + 0.91, 0.72, 1.1);
+        vec3 surfaceNormal = normalize(normalMatrix * mix(aShellNormal, normal, 0.11));
+        vec3 worldNormal = inverseTransformDirection(surfaceNormal, viewMatrix);
+        float sunward = dot(worldNormal, normalize(vec3(-0.58, 0.74, 0.34)));
+        vBodyLight = 0.17 + smoothstep(-0.67, 0.83, sunward) * 0.67
+          + smoothstep(-0.20, 0.82, position.y) * 0.16;
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        // A sightline grazing a bank passes through a thinner column of cloud.
+        float thickness = max(0.0, dot(surfaceNormal, normalize(-mvPosition.xyz)));
+        vMassOpacity = aMassOpacity * (0.28 + 0.72 * smoothstep(0.0, 0.64, thickness));
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
@@ -696,11 +721,14 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
       #include <common>
       #include <fog_pars_fragment>
       uniform vec3 uColor;
+      uniform vec3 uShadow;
       uniform float uOpacity;
+      varying float vMassOpacity;
       varying float vFacetShade;
-      varying float vVerticalShade;
+      varying float vBodyLight;
       void main() {
-        gl_FragColor = vec4(uColor * vFacetShade * vVerticalShade, uOpacity);
+        vec3 body = mix(uShadow, uColor, vBodyLight) * vFacetShade;
+        gl_FragColor = vec4(body, uOpacity * vMassOpacity * (0.94 + 0.06 * vBodyLight));
         #include <fog_fragment>
       }
     `,
@@ -973,6 +1001,7 @@ type SceneContentsInput = {
   displayedFleet: Record<string, number>;
   displayedAirWing: Record<string, number>;
   formationPlan?: readonly FormationUnit[];
+  onSkyPaintReady?: () => void;
   result: boolean | null;
 };
 
@@ -1034,7 +1063,11 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   } = input;
 
   const skyCanopy = viewLayer === "subsurface" ? null : createSkyCanopy(theme, time, atmospherePlan.fog.horizonDensity);
-  if (skyCanopy) scene.add(skyCanopy);
+  if (skyCanopy) {
+    const paint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.nebulae.length, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
+    paintNightCanopy(skyCanopy.material, paint, theme === "light", input.onSkyPaintReady);
+    scene.add(skyCanopy);
+  }
   const starfield = starfieldPlan.stars.length || starfieldPlan.nebulae.length
     ? createStarfield(scene, starfieldPlan, {
       ...STAR_ATMOSPHERE_DEFAULTS,
@@ -1066,12 +1099,14 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   updateOceanSurface(waterGeometry, wavePlan, new THREE.Color(colors[2]), 0);
   waterGeometry.computeVertexNormals();
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.46, metalness: 0.05, transparent: true, vertexColors: true, flatShading: true,
+    color: 0xffffff, roughness: viewLayer === "subsurface" ? 0.46 : 0.63, metalness: 0.05, transparent: true, vertexColors: true, flatShading: viewLayer === "subsurface",
     opacity: viewLayer === "subsurface" ? 0.38 : viewLayer === "sky" ? 0.82 : 0.96,
     depthWrite: viewLayer !== "subsurface",
     side: THREE.DoubleSide,
   });
-  const crestClock = addCrestDetail(waterMaterial, wavePlan);
+  const [, reflectedMid, reflectedHorizon] = skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, atmospherePlan.fog.horizonDensity);
+  const reflectedSky = new THREE.Color(reflectedMid).lerp(new THREE.Color(reflectedHorizon), 0.54);
+  const crestClock = addCrestDetail(waterMaterial, wavePlan, viewLayer === "subsurface" ? undefined : reflectedSky);
   const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.name = "low-poly-water";
   // The distant canopy uses a negative transparent render order. Drawing the
@@ -1084,11 +1119,11 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
 
   let foamMesh: THREE.InstancedMesh | null = null;
   if (wavePlan.foamPatches.length && viewLayer !== "subsurface" && viewLayer !== "stars") {
-    const foamGeometry = new THREE.RingGeometry(0.4, 0.72, 7, 1, 0, Math.PI * 1.38);
+    const foamGeometry = createWhitecapGeometry();
     const foamMaterial = new THREE.MeshBasicMaterial({
-      color: theme === "dark" ? 0xd8eee9 : 0xf3fbf7,
+      color: reflectedSky.clone().lerp(new THREE.Color(0xe5f5e9), time === "night" ? 0.20 : 0.58),
       transparent: true,
-      opacity: 0.5,
+      opacity: time === "night" ? 0.35 : 0.60,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -1251,7 +1286,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   const aircraft: THREE.Group[] = [];
   if (viewLayer !== "subsurface" && viewLayer !== "stars") formation.filter((unit) => unit.domain === "air").forEach((unit) => {
     const { type } = unit;
-    const craft = createAircraft(type, result === true ? 0x83c2b6 : 0x91b6af);
+    const craft = createAircraft(type, result === true ? 0x83c2b6 : 0x91b6af, time);
     attachDreamEmission(
       craft,
       createDreamEmissionProfile(stableSeed(exerciseId, unit.key), time, "aircraft", dreamVisibilityLift),

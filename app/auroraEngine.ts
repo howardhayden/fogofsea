@@ -60,7 +60,7 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
       const u = column / columns;
       const centered = u - 0.5;
       const pathPhase = u * Math.PI * 2;
-      const centerY = Math.sin(pathPhase * 0.74 + band.phase) * band.verticalSpan * 0.12
+      const centerY = Math.sin(pathPhase * 0.74 + band.phase) * band.verticalSpan * 0.16
         + Math.sin(pathPhase * 2.1 + band.phase * 0.43) * band.verticalSpan * 0.055
         + Math.sin(pathPhase * 0.31 + band.phase * 1.17) * band.verticalSpan * 0.08;
       const centerZ = Math.sin(pathPhase * 0.71 + band.phase * 0.9) * band.curvature
@@ -71,22 +71,26 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
       const tangentLength = Math.hypot(band.width, dzdu) || 1;
       const normalX = -dzdu / tangentLength;
       const normalZ = band.width / tangentLength;
-      const planeOffset = veilOffset * band.thickness * 0.84;
+      const pleat = Math.sin(pathPhase * 1.45 + band.phase) + 0.28 * Math.sin(pathPhase * 3.6 - band.phase);
+      const planeOffset = veilOffset * band.thickness * (0.41 + 0.21 * Math.cos(pathPhase * 1.4 + band.phase));
+      // Fold a portion of each path back along itself. The turn in the hanging
+      // edge makes a luminous hook as the sheet rolls through the sightline.
+      const foldedX = band.lateralBend * Math.sin(pleat * 2.7 + band.phase) * 0.86;
       const endEnvelope = Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.42);
       const localLength = band.verticalSpan
         * (0.12 + endEnvelope * 0.88)
-        * (0.82 + Math.sin(pathPhase * 1.63 + band.phase * 1.31 + veil * 0.9) * 0.12);
+        * (0.86 + Math.sin(pathPhase * 1.63 + band.phase * 1.31) * 0.18);
 
       for (let row = 0; row <= rows; row += 1) {
         const v = row / rows;
         const verticalEnvelope = Math.sin(v * Math.PI);
         const fold = Math.sin(pathPhase * 3.15 + v * 4.1 + band.phase + veil * 1.7);
-        const x = centered * band.width
+        const x = centered * band.width + foldedX + (1 - v) * pleat * band.verticalSkew * 0.64
           + normalX * planeOffset
           + v * band.verticalSkew * 0.26
           + fold * verticalEnvelope * 0.26
           + Math.sin(pathPhase * 0.43 + band.phase * 0.7) * band.lateralBend;
-        const y = centerY - v * localLength
+        const y = centerY - v * localLength + (1 - v) * (1 - v) * localLength * 0.27
           + verticalEnvelope * Math.sin(pathPhase * 4.3 + band.phase * 0.72 + veil) * 0.18;
         const z = centerZ
           + normalZ * planeOffset
@@ -232,30 +236,46 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
         float time = uTime * uWaveSpeed;
         vec2 warp = fnlProgressiveDomainWarp(vec2(vUv.x * 5.1, vUv.y * 2.8 + vVeilIndex * 0.83), uPhase * 7.31, time);
         float sideFade = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
-        float crownFade = smoothstep(0.0, 0.06, vUv.y);
-        float tailFade = 1.0 - smoothstep(0.56 + warp.y * 0.12, 1.0, vUv.y);
-        float rays = pow(0.5 + 0.5 * sin((vUv.x + warp.x * 0.055) * 108.0 + uPhase * 3.0), 7.0);
-        float broadVeil = 0.54 + 0.46 * sin((vUv.x + warp.y * 0.08) * 17.0 + vUv.y * 2.7 + uPhase);
-        float luminance = 0.28 + rays * 0.5 + broadVeil * 0.22;
-        float centerDistance = abs(vVeilIndex - 2.0) * 0.5;
-        float layerWeight = 0.56 + (1.0 - centerDistance) * 0.24;
-        // The plan already applies the monotonic time-of-day multiplier to
-        // uOpacity. Applying uDarkness again made Dawn and Dusk needlessly
-        // faint; one bounded progression is both clearer and more predictable.
-        float alpha = uOpacity * sideFade * crownFade * tailFade * luminance * layerWeight;
+        // The lower hem supplies a continuous thin line. Rays of unequal
+        // lengths lift off it; most space above each arc stays transparent.
+        float scallop = sin(vUv.x * 24.0 + uPhase + 1.8 * sin(vUv.x * 8.5 + uPhase * 0.6));
+        float hem = 0.75 + 0.065 * warp.y + 0.084 * scallop;
+        float aboveHem = hem - vUv.y;
+        float tailFade = smoothstep(-0.13, 0.015, aboveHem);
+        float fold = vUv.x + warp.x * 0.058 + aboveHem * (0.012 * sin(vUv.x * 9.0 + uPhase) + 0.008 * warp.y);
+        float coarse = 0.5 + 0.5 * sin(fold * 42.0 + 2.4 * sin(fold * 15.0 + uPhase));
+        float pleats = 0.5 + 0.5 * sin(fold * 237.0 + 2.3 * sin(fold * 41.0 - uPhase) + warp.y * 1.8);
+        float fibers = 0.5 + 0.5 * sin(fold * 651.0 + 3.8 * sin(fold * 83.0 + uPhase));
+        float rays = pow(pleats, 3.0) * (0.48 + 0.52 * fibers);
+        float rayHeight = 0.16 + 0.40 * coarse + 0.14 * pleats;
+        float reach = 1.0 - smoothstep(0.03, rayHeight, max(aboveHem, 0.0));
+        float rim = exp(-abs(aboveHem) * 32.0);
+        float veil = 1.0 - smoothstep(0.025, 0.80, max(aboveHem, 0.0));
+        float centerWeight = 1.0 - abs(vVeilIndex - 2.0) * 0.5;
+        float opening = 0.38 + 0.62 * smoothstep(-0.55, 0.72, sin(fold * 12.0 + uPhase + warp.y));
+        float luminance = clamp(0.28 + reach * rays * 0.48 + rim * 0.24, 0.28, 1.0);
+        float light = veil * (0.035 + 0.07 * coarse) + reach * (0.13 + 0.79 * rays) + rim * (1.07 + 0.39 * coarse);
+        float highRay = veil * rays * smoothstep(0.10, 0.35, aboveHem) * 0.37;
+        float alpha = uOpacity * sideFade * tailFade * (light + highRay) * opening
+          * (0.30 + centerWeight * 0.66) * smoothstep(0.0, 0.1, vUv.y);
         if (alpha < 0.0025) discard;
-        float accentMix = smoothstep(0.48, 0.98, rays) * 0.3
-          + smoothstep(0.2, 0.82, broadVeil) * (0.08 + 0.04 * centerDistance);
-        vec3 bodyColor = mix(uColor, uAccentColor, accentMix);
-        float lowerEdgeMix = smoothstep(0.34, 0.82, vUv.y)
-          * (0.78 + broadVeil * 0.12);
-        vec3 verticalColor = mix(bodyColor, uLowerEdgeColor, clamp(lowerEdgeMix, 0.0, 0.9));
+        vec3 bodyColor = mix(uColor, uAccentColor, 0.12 + 0.53 * coarse * smoothstep(0.07, 0.55, aboveHem));
+        float lowerEdgeMix = smoothstep(0.34, 0.82, vUv.y) * (0.13 + 0.53 * rim) * (0.42 + 0.58 * coarse);
+        vec3 verticalColor = mix(bodyColor, uLowerEdgeColor, lowerEdgeMix);
+        // Green emission leads at the foot. Isolated violet and coral rays lift
+        // out of that lower light instead of washing the full sheet gray.
+        vec3 lowerGreen = vec3(0.12, 0.84, 0.43);
+        float greenBand = smoothstep(0.08, 0.43, uColor.g - uColor.r * 0.49);
+        vec3 hemColor = mix(uLowerEdgeColor, lowerGreen, 0.08 + 0.86 * greenBand);
+        verticalColor = mix(verticalColor, hemColor, rim * (0.30 + 0.42 * centerWeight));
+        verticalColor = mix(verticalColor, vec3(0.61, 0.13, 0.66), smoothstep(0.10, 0.46, aboveHem) * (0.24 + 0.56 * coarse));
+        verticalColor = mix(verticalColor, vec3(0.72, 0.96, 0.78), pow(rim, 4.0) * rays * 0.23);
         float colorEnergy = ${AURORA_LUMINANCE_ENVELOPE.base.toFixed(2)}
           + luminance * ${AURORA_LUMINANCE_ENVELOPE.textureContribution.toFixed(2)}
           + uDarkness * ${AURORA_LUMINANCE_ENVELOPE.darknessContribution.toFixed(2)};
-        vec3 nativeColor = verticalColor * colorEnergy * vFacetShade;
-        gl_FragColor = vec4(nativeColor, alpha);
+        gl_FragColor = vec4(verticalColor * colorEnergy * vFacetShade, alpha);
         #include <fog_fragment>
+        #include <colorspace_fragment>
       }
     `,
     transparent: true,

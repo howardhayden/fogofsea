@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
+import { nightSkyCrop, nightSkyPaintStrength } from "../app/nightSkyPaint";
 import { createSkyCanopy } from "../app/battlefieldScene";
 import { addSkyTexture, skyCanopyColors, skyTextureStrength, twilightWarmth, SKY_ATMOSPHERE_DEFAULTS } from "../app/skyAtmosphere";
 
@@ -59,7 +60,7 @@ test("canopy keeps original faceted geometry, one mesh, behind-scene order and n
   canopy.geometry.dispose(); material.dispose(); original.dispose();
 });
 
-test("every canopy uses the native material without a separate star-bloom texture or shader", () => {
+test("the base canopy remains available before night pigment is admitted and decoded", () => {
   const native = new THREE.MeshBasicMaterial();
   for (const theme of ["dark", "light"] as const) {
     for (const time of ["night", "dawn", "day", "dusk"] as const) {
@@ -102,4 +103,23 @@ test("background texture is baked once into bounded native-color vertex data", (
   }
   assert.ok(new Set(colors.array).size > 100, "tonal field should vary spatially");
   first.dispose(); second.dispose(); disabled.dispose();
+});
+
+test("night pigment follows the parent star field, with a separate clear Stars sightline", () => {
+  assert.equal(nightSkyPaintStrength("night", "sky", 16, 0.004), 1);
+  assert.equal(nightSkyPaintStrength("night", "sky", 16, 0.052), 0);
+  assert.equal(nightSkyPaintStrength("night", "sky", 16, 0.004, "stratus"), 0);
+  assert.ok(nightSkyPaintStrength("night", "sky", 16, 0.004, "stratocumulus")
+    < nightSkyPaintStrength("night", "sky", 16, 0.004, "cumulus"));
+  assert.equal(nightSkyPaintStrength("night", "stars", 16, 0.004, "stratus"), 1);
+  assert.equal(nightSkyPaintStrength("night", "stars", 16, 0.052), 1);
+  assert.equal(nightSkyPaintStrength("night", "subsurface", 16, 0.004), 0);
+  assert.equal(nightSkyPaintStrength("day", "sky", 16, 0.004), 0);
+  assert.equal(nightSkyPaintStrength("night", "sky", 0, 0.004), 0);
+  const dawn = nightSkyPaintStrength("dawn", "air", 16, 0.004);
+  const dusk = nightSkyPaintStrength("dusk", "surface", 16, 0.004);
+  assert.ok(dawn > 0 && dawn < dusk && dusk < 0.2);
+  assert.equal(nightSkyCrop(360, 20), nightSkyCrop(0, 20));
+  assert.notEqual(nightSkyCrop(90, 20), nightSkyCrop(0, 20));
+  assert.notEqual(nightSkyCrop(90, 20), nightSkyCrop(90, 50));
 });

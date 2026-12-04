@@ -161,17 +161,72 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await expectShipFraming();
     expect((await cameraPose(plot)).heading).toBe(initialHeading);
 
-    for (const layer of ["sky", "stars", "subsurface"]) {
-      await selectPlotLayer(page, layer);
-      if (renderer === "webgl") await expect(plot).toHaveAttribute("data-rendered-layer", layer);
-      await wheel(600);
-      const far = await cameraPose(plot);
-      expect(far.layer).toBe(layer);
-      await wheel(-600);
-      await expect.poll(async () => (await cameraPose(plot)).range).toBeLessThan(far.range);
-      expect((await cameraPose(plot)).layer).toBe(layer);
-    }
     await expect(layerPath).toBeHidden();
+    await cdp.detach();
+  });
+
+  test(`one zoom route connects the submarine, ship, sky and stars in ${renderer}`, async ({ page }) => {
+    test.setTimeout(100_000);
+    const plot = await openShipPlot(page, renderer);
+    await workspace(page, "FORCE DESIGN");
+    await page.getByRole("button", { name: "Add one Air-independent patrol submarine", exact: true }).click();
+    await workspace(page, "VISUALIZATION");
+    await expect(plot.locator(".fallback-ship")).toHaveCount(2);
+    await expect.poll(async () => (await cameraPose(plot)).range).toBeGreaterThan(0);
+    await plot.press("f");
+    await expect.poll(async () => (await cameraPose(plot)).depression).toBe(19);
+    const start = await cameraPose(plot);
+    const point = await clearScenePoint(plot);
+    const cdp = await page.context().newCDPSession(page);
+    const wheel = (deltaY: number) => cdp.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel", ...point, deltaX: 0, deltaY,
+    });
+    const assertLayer = async (layer: string) => {
+      await expect(plot).toHaveClass(new RegExp(`layer-${layer}`));
+      if (renderer === "webgl") await expect(plot).toHaveAttribute("data-rendered-layer", layer);
+    };
+    // Zoom below the ship, then reverse out to space, collecting every layer
+    // reached by ordinary mouse input. No layer buttons or modifiers are used.
+    for (const [direction, route] of [[-1, ["subsurface"]], [1, ["surface", "air", "sky", "stars"]]] as const) {
+      for (const layer of route) {
+        for (let i = 0; i < 18 && (await cameraPose(plot)).layer !== layer; i++) await wheel(direction * 150);
+        await assertLayer(layer);
+        if (layer === "subsurface") {
+          await expect(plot.locator(".fallback-ship")).toHaveCount(1);
+          if (renderer === "webgl") await expect(plot).toHaveAttribute("data-formation-visible", "1");
+        }
+      }
+    }
+    await plot.press("f");
+    await assertLayer("surface");
+    await expect.poll(async () => (await cameraPose(plot)).range).toBeCloseTo(start.range, 0);
+
+    // Keep the same two fingers on the original scene throughout the climb and
+    // descent. Returning to their starting span must restore the original hull.
+    const points = (halfSpan: number) => [
+      { id: 13, x: point.x - halfSpan, y: point.y },
+      { id: 41, x: point.x + halfSpan, y: point.y },
+    ];
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", halfSpan?: number) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: halfSpan === undefined ? [] : points(halfSpan) });
+    await touch("touchStart", 78);
+    for (const span of [56, 40, 28, 18, 12, 8]) await touch("touchMove", span);
+    await assertLayer("stars");
+    for (const span of [12, 18, 28, 40, 56, 78]) await touch("touchMove", span);
+    await assertLayer("surface");
+    for (const span of [99, 116, 137]) await touch("touchMove", span);
+    await assertLayer("subsurface");
+    for (const span of [116, 99, 78]) await touch("touchMove", span);
+    await assertLayer("surface");
+    await touch("touchEnd");
+    await expect.poll(async () => (await cameraPose(plot)).range).toBeCloseTo(start.range, 0);
+    expect((await cameraPose(plot)).heading).toBe(start.heading);
+    await expect(plot).toHaveAttribute("data-hud-open", "none");
+
+    // A player can enter at a preset and immediately take the same route.
+    await selectPlotLayer(page, "stars");
+    for (let i = 0; i < 25 && (await cameraPose(plot)).layer !== "surface"; i++) await wheel(-150);
+    await assertLayer("surface");
     await cdp.detach();
   });
 

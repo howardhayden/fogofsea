@@ -624,8 +624,14 @@ test("fog thins continuously with view elevation and observer altitude", () => {
     const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
     const facetShade = geometry.getAttribute("aFacetShade") as THREE.BufferAttribute;
     assert.equal(geometry.index, null);
-    assert.ok(positions.count >= 240);
+    assert.ok(positions.count >= 240 && positions.count / 3 <= 512);
     assert.equal(facetShade.count, positions.count);
+    const shellNormals = geometry.getAttribute("aShellNormal") as THREE.BufferAttribute;
+    assert.equal(shellNormals.count, positions.count);
+    for (let vertex = 0; vertex < shellNormals.count; vertex++) {
+      const length = Math.hypot(shellNormals.getX(vertex), shellNormals.getY(vertex), shellNormals.getZ(vertex));
+      assert.ok(Math.abs(1 - length) < 0.001);
+    }
     assert.ok(new Set(Array.from({ length: facetShade.count }, (_, vertex) => facetShade.getX(vertex).toFixed(3))).size >= 12);
     geometry.dispose();
   });

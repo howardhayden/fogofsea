@@ -85,9 +85,7 @@ export async function measureStarfieldContrast(page: Page, base64: string) {
 }
 
 /** Captures and measures the presented WebGL pixels from one real PNG. */
-export async function captureStarfieldPixels(
-  page: Page, canvas: Locator, { retainLargeComponents = false } = {},
-): Promise<StarfieldPixelCapture> {
+export async function capturePresentedStarCanvas(page: Page, canvas: Locator): Promise<string> {
   // Element captures include overlapping higher-z-index siblings. Playwright's
   // temporary screenshot stylesheet is intentionally rejected by the app CSP,
   // so hide those panels through reversible DOM properties for one frame.
@@ -116,8 +114,14 @@ export async function captureStarfieldPixels(
       else htmlElement.style.setProperty("visibility", state.value, state.priority);
     }), previousVisibility);
   }
-  const base64 = capture.toString("base64");
-  const analysis = await page.evaluate(async ({ base64Capture, retainLargeComponents }) => {
+  return capture.toString("base64");
+}
+
+export async function captureStarfieldPixels(
+  page: Page, canvas: Locator, { retainLargeComponents = false, background = "" } = {},
+): Promise<StarfieldPixelCapture> {
+  const base64 = await capturePresentedStarCanvas(page, canvas);
+  const analysis = await page.evaluate(async ({ base64Capture, retainLargeComponents, background }) => {
     const image = new Image();
     image.src = `data:image/png;base64,${base64Capture}`;
     await image.decode();
@@ -130,6 +134,15 @@ export async function captureStarfieldPixels(
 
     const { width, height } = decoded;
     const data = context.getImageData(0, 0, width, height).data;
+    let backing: Uint8ClampedArray | undefined;
+    if (background) {
+      const reference = new Image();
+      reference.src = `data:image/png;base64,${background}`;
+      await reference.decode();
+      if (reference.naturalWidth !== width || reference.naturalHeight !== height) throw new Error("Mismatched star reference camera raster");
+      context.drawImage(reference, 0, 0);
+      backing = context.getImageData(0, 0, width, height).data;
+    }
     const horizontalBins = [0, 0, 0, 0];
     const coreMask = new Uint8Array(width * height);
     let bright = 0;
@@ -143,6 +156,11 @@ export async function captureStarfieldPixels(
       const red = data[index * 4];
       const green = data[index * 4 + 1];
       const blue = data[index * 4 + 2];
+      // Apply the same 24-level local contrast floor as the independent
+      // richness probe, here relative to the exact background at this pixel.
+      // A bright dust lane can otherwise count even a faint diffuse wash as
+      // part of an opaque jewel. The native RGB and halo gates follow below.
+      if (backing && Math.max(red - backing[index * 4], green - backing[index * 4 + 1], blue - backing[index * 4 + 2]) < 24) continue;
       const maximum = Math.max(red, green, blue);
       const minimum = Math.min(red, green, blue);
       if (maximum >= 145) {
@@ -216,7 +234,7 @@ export async function captureStarfieldPixels(
       fields: componentAreas.filter((area) => area > 180).length,
       largest: Math.max(0, ...componentAreas),
     } };
-  }, { base64Capture: base64, retainLargeComponents });
+  }, { base64Capture: base64, retainLargeComponents, background });
   return { base64, ...analysis };
 }
 

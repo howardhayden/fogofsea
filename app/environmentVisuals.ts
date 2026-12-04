@@ -538,37 +538,16 @@ type AuroraInput = {
   storming: boolean;
 };
 
+// Cool green and cyan carry the event at a distance. Pearl, lilac and warm
+// coral sit on the folds and occasionally rise into the taller rays.
 const AURORA_COLORS = [
-  0xa7e2c6, // mint
-  0x94d5e3, // pale cyan
-  0xbbaee2, // lavender
-  0xe2acc8, // rose
-  0xe5d49b, // pale gold
-  0x91cdbf, // sea glass
-  0xc5b6db, // soft violet
+  0x50ddaa, 0x5acdc4, 0x86a0ee, 0xb68bd8, 0x79d8a0, 0x56b4ce, 0x99a9e3,
 ] as const;
-
 const AURORA_ACCENTS = [
-  0x79bea8,
-  0x72b8ce,
-  0x9d91cc,
-  0xcd89aa,
-  0xcfb672,
-  0x6eb5aa,
-  0xa491c4,
+  0x77ebba, 0x71eece, 0xb7aceb, 0xeaa2bd, 0xe3cd91, 0x73e5cf, 0xc2aae8,
 ] as const;
-
-// A separate lower-edge palette keeps each curtain vertically chromatic. The
-// pairs are deliberately distinct but remain soft enough to sit behind stars,
-// weather, contacts, and the foreground fleet without becoming neon.
 const AURORA_LOWER_EDGE_COLORS = [
-  0xe8cc91, // pale gold below mint
-  0xefb9cf, // rose below cyan
-  0x9ddbc7, // mint below lavender
-  0x9dcce4, // cyan below rose
-  0xd2afe2, // violet below pale gold
-  0xefbdad, // peach below sea glass
-  0xc4dda2, // yellow-green below soft violet
+  0xe8e89c, 0xf7b8d3, 0x94f2ce, 0x91e1e9, 0xd2b0ee, 0xffc7a1, 0xc2edd1,
 ] as const;
 
 /** Auditable opacity envelope before the existing darkness multiplier. */
