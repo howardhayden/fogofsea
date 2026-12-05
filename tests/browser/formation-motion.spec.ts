@@ -1,7 +1,7 @@
 import { selectPlotLayer } from "./helpers/plot";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { captureStarfieldPixels } from "./starfieldPixels";
+import { capturePresentedStarCanvas } from "./starfieldPixels";
 
 type FormationBrowserProbe = {
   draws: number;
@@ -194,8 +194,8 @@ for (const domain of ["surface", "air"] as const) {
     const selectedKind = page.locator(domain === "surface" ? ".fallback-ship" : ".fallback-aircraft");
     await expect(selectedKind).toHaveCount(99);
     const draws = await expectSettledDraws(page);
-    const capture = await captureStarfieldPixels(page, canvas);
-    await retain(testInfo, `${domain}-99-canvas.png`, Buffer.from(capture.base64, "base64"), "image/png");
+    const capture = await capturePresentedStarCanvas(page, canvas);
+    await retain(testInfo, `${domain}-99-canvas.png`, Buffer.from(capture, "base64"), "image/png");
     await retain(testInfo, `${domain}-99-interface.png`, await page.screenshot(), "image/png");
     await retain(testInfo, `${domain}-99-render.json`, JSON.stringify({ selected: 99, instantiated: ids.length, ids, draws, errors }, null, 2), "application/json");
     expect(errors).toEqual([]);
@@ -206,7 +206,9 @@ for (const domain of ["surface", "air"] as const) {
 // combined workflow. Separate budgets keep software-rendering work in earlier
 // domains from exhausting the final domain's deadline; assertions stay intact.
 test("surface additions during a maneuver retain identities and settle in the rendered view", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+  // Leave time for the software GPU to present all three evidence frames.
+  // Formation readiness and settling retain their own 15-second deadlines.
+  test.setTimeout(process.env.CI ? 300_000 : 180_000);
   const errors = await prepareBrowser(page);
   await openForceDesign(page);
   await addUnits(page, "Fleet aviation ship", 1);
@@ -255,18 +257,20 @@ test("surface additions during a maneuver retain identities and settle in the re
   const third = await expectRenderedCount(page, 3);
   await expectObservedMovement(page, 3, surfaceMark);
   expect(third.ids).toEqual(expect.arrayContaining(interruptedAt.ids));
-  const interrupted = await captureStarfieldPixels(page, third.canvas);
-  await retain(testInfo, "fleet-interrupted-maneuver.png", Buffer.from(interrupted.base64, "base64"), "image/png");
+  const interrupted = await capturePresentedStarCanvas(page, third.canvas);
+  await retain(testInfo, "fleet-interrupted-maneuver.png", Buffer.from(interrupted, "base64"), "image/png");
   await page.waitForTimeout(700);
-  const continued = await captureStarfieldPixels(page, third.canvas);
-  expect(continued.base64).not.toBe(interrupted.base64);
-  await retain(testInfo, "fleet-continued-maneuver.png", Buffer.from(continued.base64, "base64"), "image/png");
+  const continued = await capturePresentedStarCanvas(page, third.canvas);
+  expect(continued).not.toBe(interrupted);
+  await retain(testInfo, "fleet-continued-maneuver.png", Buffer.from(continued, "base64"), "image/png");
   await expect(third.plot).toHaveAttribute("data-formation-moving", "0", { timeout: 15_000 });
-  const settled = await captureStarfieldPixels(page, third.canvas);
-  await retain(testInfo, "fleet-settled.png", Buffer.from(settled.base64, "base64"), "image/png");
   await retainTransitionEvidence(page, testInfo, "surface", {
     initialIds, afterFirstAdd: interruptedAt.ids, beforeNavigation, interruptedAt, afterInterruptedAdd: third.ids,
   }, errors);
+  // The fleet has settled under normal motion. Capture its still frame after
+  // verifying event-driven rendering so waves do not compete for the GPU.
+  const settled = await capturePresentedStarCanvas(page, third.canvas);
+  await retain(testInfo, "fleet-settled.png", Buffer.from(settled, "base64"), "image/png");
 });
 
 test("aircraft additions retain identities while rotorcraft settle and fixed wings keep patrolling", async ({ page }, testInfo) => {
@@ -293,12 +297,12 @@ test("aircraft additions retain identities while rotorcraft settle and fixed win
   const expandedAir = await expectRenderedCount(page, 7);
   expect(expandedAir.ids).toEqual(expect.arrayContaining(firstAir.ids));
   await expectObservedMovement(page, 7, airMark);
-  const airMoving = await captureStarfieldPixels(page, expandedAir.canvas);
-  await retain(testInfo, "air-rotor-and-fixed-wing-maneuver.png", Buffer.from(airMoving.base64, "base64"), "image/png");
+  const airMoving = await capturePresentedStarCanvas(page, expandedAir.canvas);
+  await retain(testInfo, "air-rotor-and-fixed-wing-maneuver.png", Buffer.from(airMoving, "base64"), "image/png");
   // Rotorcraft settle; both fixed-wing aircraft keep flying their patrol.
   await expect(expandedAir.plot).toHaveAttribute("data-formation-moving", "2", { timeout: 25_000 });
-  const airSettled = await captureStarfieldPixels(page, expandedAir.canvas);
-  await retain(testInfo, "air-patrol-and-hover.png", Buffer.from(airSettled.base64, "base64"), "image/png");
+  const airSettled = await capturePresentedStarCanvas(page, expandedAir.canvas);
+  await retain(testInfo, "air-patrol-and-hover.png", Buffer.from(airSettled, "base64"), "image/png");
   await retainTransitionEvidence(page, testInfo, "air", { firstAir: firstAir.ids, expandedAir: expandedAir.ids }, errors);
 });
 
@@ -329,11 +333,11 @@ test("submarine additions retain identities and settle in the rendered subsurfac
   const expandedSubsurface = await expectRenderedCount(page, 3);
   expect(expandedSubsurface.ids).toEqual(expect.arrayContaining(firstSubsurface.ids));
   await expectObservedMovement(page, 3, subsurfaceMark);
-  const subsurfaceMoving = await captureStarfieldPixels(page, expandedSubsurface.canvas);
-  await retain(testInfo, "subsurface-maneuver.png", Buffer.from(subsurfaceMoving.base64, "base64"), "image/png");
+  const subsurfaceMoving = await capturePresentedStarCanvas(page, expandedSubsurface.canvas);
+  await retain(testInfo, "subsurface-maneuver.png", Buffer.from(subsurfaceMoving, "base64"), "image/png");
   await expect(expandedSubsurface.plot).toHaveAttribute("data-formation-moving", "0", { timeout: 15_000 });
-  const subsurfaceSettled = await captureStarfieldPixels(page, expandedSubsurface.canvas);
-  await retain(testInfo, "subsurface-settled.png", Buffer.from(subsurfaceSettled.base64, "base64"), "image/png");
+  const subsurfaceSettled = await capturePresentedStarCanvas(page, expandedSubsurface.canvas);
+  await retain(testInfo, "subsurface-settled.png", Buffer.from(subsurfaceSettled, "base64"), "image/png");
   await retainTransitionEvidence(page, testInfo, "subsurface", {
     firstSubsurface: firstSubsurface.ids, expandedSubsurface: expandedSubsurface.ids,
   }, errors);
@@ -360,8 +364,8 @@ test("fixed-wing patrol resumes after reduced-motion changes while rotorcraft ca
     await expect(plot).toHaveAttribute("data-formation-visible", "3");
     await page.waitForTimeout(800);
     await expect(plot).toHaveAttribute("data-formation-moving", "1");
-    const capture = await captureStarfieldPixels(page, canvas);
-    await retain(testInfo, `flight-resume-${cycle}.png`, Buffer.from(capture.base64, "base64"), "image/png");
+    const capture = await capturePresentedStarCanvas(page, canvas);
+    await retain(testInfo, `flight-resume-${cycle}.png`, Buffer.from(capture, "base64"), "image/png");
     await page.emulateMedia({ reducedMotion: "reduce" });
     observations.push(await expectSettledDraws(page));
   }
