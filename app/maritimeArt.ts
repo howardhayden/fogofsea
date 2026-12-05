@@ -359,12 +359,12 @@ export function updateOceanSurface(geometry: THREE.PlaneGeometry, plan: WaveFiel
   positions.needsUpdate = colors.needsUpdate = true;
 }
 
-// Small directional ripples add scale between the large geometric swells.
+// Fine ripples seen from below the surface aperture.
 // Screen-space derivatives suppress detail on distant, subpixel crests.
-export function addCrestDetail(material: THREE.MeshStandardMaterial, plan: WaveFieldPlan, reflectedSky?: THREE.Color) {
+export function addUnderwaterRipples(material: THREE.MeshStandardMaterial, plan: WaveFieldPlan) {
   const clock = { value: 0 };
   const { directionX, directionY } = plan.components[0];
-  material.customProgramCacheKey = () => reflectedSky ? "reflected-sea" : "underwater-surface";
+  material.customProgramCacheKey = () => "underwater-surface";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.crestTime = clock;
     shader.uniforms.waveDirection = { value: new THREE.Vector2(directionX, directionY) };
@@ -376,7 +376,6 @@ export function addCrestDetail(material: THREE.MeshStandardMaterial, plan: WaveF
         vec2 across = vec2(-waveDirection.y, waveDirection.x);
         float u = dot(swellPosition.xy, waveDirection);
         float v = dot(swellPosition.xy, across);
-        ${reflectedSky ? "float width = max(fwidth(u) + fwidth(v) * 0.2, 0.008);" : `
         float bend = sin(v * 0.39 + u * 0.23) + 0.48 * sin(v * 0.9 - u * 0.51);
         float flow = u * 6.16 - crestTime * 0.84 + bend * 2.4;
         float width = max(fwidth(flow) * 0.159155, 0.008);
@@ -387,52 +386,6 @@ export function addCrestDetail(material: THREE.MeshStandardMaterial, plan: WaveF
         float sheen = 0.04 * sin(u * 0.34 + bend * 0.81) + 0.025 * cos(v * 0.17 - u * 0.62);
         diffuseColor.rgb *= 1.0 + sheen;
         diffuseColor.rgb += (diffuseColor.rgb * 0.24 + vec3(0.015, 0.021, 0.023)) * fleck;
-        `}
-      `);
-    if (!reflectedSky) return;
-    shader.uniforms.reflectedSeaSky = { value: reflectedSky };
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-      uniform vec3 reflectedSeaSky;
-      float seaHash(vec2 position) {
-        vec3 p = fract(position.xyx * 0.1031);
-        p += dot(p, p.yzx + 33.33);
-        return fract((p.x + p.y) * p.z);
-      }
-      float seaGrain(vec2 p) {
-        vec2 cell = floor(p), t = fract(p);
-        t = t * t * (3.0 - 2.0 * t);
-        return mix(mix(seaHash(cell), seaHash(cell + vec2(1,0)), t.x),
-          mix(seaHash(cell + vec2(0,1)), seaHash(cell + vec2(1,1)), t.x), t.y);
-      }
-    `)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        // Three bands of wind-stretched pigment break apart at different
-        // lengths. Fold the secondary chop across the main train of swells.
-        float seaDrift = crestTime * 0.17;
-        float seaRoll = seaGrain(vec2(u * 0.51 - seaDrift * 0.31, v * 0.17));
-        float seaFold = seaGrain(vec2(u * 1.86 - seaDrift + seaRoll * 1.33, v * 0.65 + seaRoll * 0.67));
-        float seaRipple = seaGrain(vec2(u * 4.73 + v * 1.07 + seaFold * 1.58 - seaDrift * 1.47,
-          v * 1.36 - u * 0.37 + seaRoll * 1.28));
-        float seaDetail = 1.0 - smoothstep(0.035, 0.18, width);
-        float seaShoulder = smoothstep(0.32, 0.76, seaRoll * 0.47 + seaFold * 0.53);
-        float seaStroke = smoothstep(0.44, 0.83, seaFold) * seaShoulder * seaDetail;
-        float seaCrest = smoothstep(0.52, 0.80, seaRipple) * seaShoulder * seaDetail;
-        vec3 windTangent = mat3(viewMatrix) * vec3(waveDirection.x, 0.0, -waveDirection.y);
-        vec3 crossTangent = mat3(viewMatrix) * vec3(across.x, 0.0, -across.y);
-        normal = normalize(normal + windTangent * ((seaRoll - 0.5) * 0.095 + (seaFold - 0.5) * 0.15
-          + (seaRipple - 0.5) * seaDetail * 0.105) + crossTangent * (seaFold - 0.5) * 0.069);
-      `)
-      .replace("#include <opaque_fragment>", `
-        float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-        float skyMirror = pow(1.0 - facing, 2.6);
-        outgoingLight *= vec3(0.71, 0.84, 0.92) + vec3(0.27, 0.27, 0.25) * seaRoll;
-        // Grazing water takes its color from this scene's actual sky palette.
-        // The deeper viewing angle keeps the body color under the ship.
-        vec3 reflectedWash = reflectedSeaSky * mix(vec3(0.46, 0.79, 0.90), vec3(1.0), skyMirror);
-        float tip = smoothstep(0.73, 0.89, seaRipple) * smoothstep(0.57, 0.78, seaFold) * seaShoulder * seaDetail;
-        float wash = 0.021 + skyMirror * 0.30 + seaStroke * 0.12 + seaCrest * 0.086 + tip * 0.12;
-        outgoingLight = mix(outgoingLight, reflectedWash, wash);
-        #include <opaque_fragment>
       `);
   };
   return clock;

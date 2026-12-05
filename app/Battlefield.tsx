@@ -20,6 +20,7 @@ import { updateSeaLife } from "./seaLifeBehavior";
 import CelestialHud from "./CelestialHud";
 import { getCelestialState, horizontalVector } from "./celestial";
 import {
+  auroraCurtainStrength,
   createAuroraPlan,
   createAtmospherePlan,
   createSubsurfaceOpticsPlan,
@@ -45,9 +46,11 @@ import {
   STARFIELD_LIMITS,
   updateStarfield,
   visibleStarfieldPlan,
+  twilightStarTransmission,
   type StarfieldStar,
 } from "./starfield";
-import { nightPanoramaUrl, nightSkyCrop, nightSkyPaintStrength } from "./nightSkyPaint";
+import { ScenePaintTextures } from "./scenePaintTextures";
+import { nightPanoramaUrl, nightSkyCrop, nightSkyExposure, nightSkyPaintStrength } from "./nightSkyPaint";
 import { drawFallbackCurtain } from "./fallbackAurora";
 import { updateAuroraEngine } from "./auroraEngine";
 import { skyCanopyColors, twilightWarmth } from "./skyAtmosphere";
@@ -181,6 +184,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
   const wildlifeReactRef = useRef<(memberId: string) => void>(() => {});
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const dreamGlowRef = useRef<DreamGlowRenderer | null>(null);
+  const paintTexturesRef = useRef<ScenePaintTextures | null>(null);
   const rendererContextGeneration = useRef(0);
   const dreamGlowContextGeneration = useRef(0);
   const rendererContextLostHandler = useRef<((event: Event) => void) | null>(null);
@@ -588,7 +592,9 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       atmosphere,
       starfield,
     } = buildSceneContents({
-      onSkyPaintReady: () => renderReducedFrame(),
+      solarDirection: sunAirDirection,
+      paintTextures: paintTexturesRef.current ??= new ScenePaintTextures(),
+      onPaintReady: () => renderReducedFrame(),
       scene,
       colors,
       theme,
@@ -907,6 +913,8 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     const container = host.current;
     dreamGlowRef.current?.dispose();
     dreamGlowRef.current = null;
+    paintTexturesRef.current?.dispose();
+    paintTexturesRef.current = null;
     if (renderer) {
       const trackLostContext = rendererContextLostHandler.current;
       const trackRestoredContext = rendererContextRestoredHandler.current;
@@ -942,9 +950,10 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       ? `The ${activeBodyKind} is direct; the broken facets on the water are its reflection`
       : `The ${activeBodyKind} is a direct sky sightline, not a reflection`;
 
-  const warmSky = viewLayer !== "subsurface" && twilightWarmth(time, atmospherePlan.fog.horizonDensity) > 0;
+  const skyWarmth = twilightWarmth(time, atmospherePlan.fog.horizonDensity);
+  const fallbackSunAzimuth = THREE.MathUtils.degToRad(celestial.sun.azimuth - viewTelemetry.heading);
   const nightPaint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.nebulae.length, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
-  const fallbackSkyColors = warmSky
+  const fallbackSkyColors = viewLayer !== "subsurface" && time !== "night"
     ? skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, atmospherePlan.fog.horizonDensity)
       .map((color) => `#${color.toString(16).padStart(6, "0")}`)
     : null;
@@ -1041,20 +1050,22 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
     >
       <div ref={framingArea} className="plot-framing-area" aria-hidden="true" style={{ position: "absolute", left: "var(--battlefield-safe-left, 0px)", right: "var(--battlefield-safe-right, 0px)", height: 0, pointerEvents: "none" }} />
       <div ref={fallbackScene} className="fallback-scene" aria-hidden="true">
-        {fallbackSkyColors && <div className="fallback-warm-sky" style={{ background: `linear-gradient(180deg, ${fallbackSkyColors.join(", ")})` }} />}
-        <div className="fallback-stars">
-          {nightPaint > 0 && <div className="fallback-night-wash" style={{ opacity: nightPaint * (theme === "light" ? .79 : .94) }}>
+        {fallbackSkyColors && <div className="fallback-warm-sky" style={{
+          background: `radial-gradient(ellipse at ${50 + 85 * Math.sin(fallbackSunAzimuth)}% 95%, rgba(255,195,138,${skyWarmth * (.14 + .18 * Math.max(0, Math.cos(fallbackSunAzimuth)))}), transparent 56%), linear-gradient(180deg, ${fallbackSkyColors[0]}, ${fallbackSkyColors[1]} 64%, ${fallbackSkyColors[2]})`,
+        }} />}
+        <div className="fallback-stars" style={{ opacity: twilightStarTransmission(viewLayer, time) }}>
+          {nightPaint > 0 && <div className="fallback-night-wash" style={{ opacity: nightPaint * (theme === "light" ? .79 : .94), filter: `brightness(${nightSkyExposure(viewLayer, auroraVisibleInLayer) ** (1 / 2.2)})` }}>
             <div style={{ backgroundImage: `url(${nightPanoramaUrl})`, transform: nightSkyCrop(viewTelemetry.heading, viewTelemetry.elevation) }} />
           </div>}
           {fallbackStarNodes}
         </div>
         {auroraVisibleInLayer && <div className="fallback-aurora" style={{ mixBlendMode: "normal" }}>
           {auroraPlan.bands.map((band, index) => <i key={index} style={{
-            left: `${Math.max(-105, Math.min(78, -18 + band.x * 0.92))}%`,
-            top: `${Math.max(-22, 39 - band.height * (viewLayer === "surface" ? 0.82 : 0.72))}%`,
-            width: `${Math.max(148, band.width * 2.32)}%`,
+            left: `${Math.max(-105, Math.min(78, -23 + band.x * .94))}%`,
+            top: `${Math.max(-22, 37 - band.height * (viewLayer === "surface" ? .81 : .78))}%`,
+            width: `${Math.max(128, band.width * 1.63)}%`,
             minWidth: 0,
-            height: `${Math.max(22, band.verticalSpan * 4.25)}%`,
+            height: `${Math.max(23, band.verticalSpan * 4.6)}%`,
             WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
             maskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
             WebkitMaskComposite: "source-in",
@@ -1062,7 +1073,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
             "--aurora-color": `#${band.color.toString(16).padStart(6, "0")}`,
             "--aurora-accent": `#${band.accentColor.toString(16).padStart(6, "0")}`,
             "--aurora-lower-edge": `#${band.lowerEdgeColor.toString(16).padStart(6, "0")}`,
-            "--aurora-opacity": band.opacity,
+            "--aurora-opacity": Math.min(.94, band.opacity * 1.85) * auroraCurtainStrength(band.layer),
             "--aurora-duration": `${Math.round(band.primaryPeriod)}s`,
             "--aurora-phase": `${-band.phase * 3}s`,
             "--aurora-depth": `${(index - (auroraPlan.bands.length - 1) / 2) * 24}px`,
@@ -1090,12 +1101,10 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
         </div>
         <div className="fallback-horizon" />
         {celestialReflectionVisible && <div className={`fallback-celestial-reflection ${activeBodyKind}`} style={{ opacity: Math.sqrt(activeBodyBrightness) }}><i /><i /><i /><i /><i /></div>}
-        <div className={`fallback-waves ${storming ? "storm" : precipitation}`} style={{ "--wave-heading": `${wavePlan.travelHeading}deg`, "--wave-duration": `${Math.max(2.8, 8 / wavePlan.components[0].angularSpeed)}s`, "--whitecap-opacity": wavePlan.whitecapFraction } as React.CSSProperties}>
-          <i /><i /><i />
-        </div>
+        <div className={`fallback-waves ${storming ? "storm" : precipitation}`} style={{ "--wave-duration": `${Math.max(2.8, 8 / wavePlan.components[0].angularSpeed)}s` } as React.CSSProperties} />
         {storming && lightningCapable && <i className="fallback-lightning" />}
         <div className="fallback-grid" style={{ transform: `rotateX(64deg) rotateZ(${-viewTelemetry.heading}deg)` }} />
-        {climate !== "ocean" && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
+        {climate !== "ocean" && (viewLayer === "air" || viewLayer === "surface") && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
         {fallbackFleet.map((unit) => (
           <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
             <i className="wake-port" /><i className="wake-starboard" /><span className="hull" /><span className="deck" /><span className="bridge" />
@@ -1265,7 +1274,7 @@ function Battlefield({ climate, time, clouds, precipitation, seaState, visibilit
       <span id="wildlife-reaction-status" className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{wildlifeReaction.message}</span>
       {viewLayer === "subsurface" && <span id="subsurface-optics-note" className="visually-hidden">{subsurfaceOptics.description}</span>}
       {auroraVisibleInLayer && <span id="aurora-visual-note" className="visually-hidden">{auroraPlan.description}</span>}
-      {(starfieldPlan.stars.length > 0 || starfieldPlan.nebulae.length > 0) && <span id="starfield-visual-note" className="visually-hidden">{starfieldDescription}{nightPaint > 0 && " A painted band of blue and rose dust crosses the dark sky behind the stars."}</span>}
+      {(starfieldPlan.stars.length > 0 || starfieldPlan.nebulae.length > 0) && <span id="starfield-visual-note" className="visually-hidden">{starfieldDescription}{nightPaint > 0 && " An indigo rift divides a painted river of periwinkle, rose and pale gold behind the stars."}</span>}
     </div>
   );
 }

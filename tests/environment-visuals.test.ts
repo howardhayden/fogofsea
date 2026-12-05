@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
+import { cloudVaporTexture } from "../app/cloudVapor";
 import { createCloudMassGeometry, updateAtmosphere, viewLayerSupportsFallingPrecipitation } from "../app/battlefieldScene";
 import {
   AURORA_ENGINE_LIMITS,
@@ -11,6 +12,7 @@ import {
 import {
   AURORA_DARKNESS,
   AURORA_OPACITY_ENVELOPE,
+  auroraCurtainStrength,
   createAuroraPlan,
   createAtmospherePlan,
   createSubsurfaceOpticsPlan,
@@ -155,7 +157,10 @@ test("aurora requires a dark, open, latitude-and-season-appropriate sky", () => 
   assert.equal(new Set(visible.bands.map((band) => band.phase.toFixed(6))).size, visible.bands.length);
   assert.ok(visible.bands.every((band) => band.curvature > 0 && band.rippleDepth >= 2.3 && band.thickness >= 0.95 && band.lateralBend >= 3.8));
   assert.ok(visible.bands.every((band) => band.width >= 67 && band.width <= 111 && band.verticalSpan >= 5));
-  assert.ok(visible.bands.every((band) => band.width / band.verticalSpan >= 8));
+  assert.ok(visible.bands[0].verticalSpan > 15 && visible.bands[1].verticalSpan > 10);
+  assert.ok(visible.bands.every((band) => band.width / band.verticalSpan >= (band.layer < 2 ? 5 : 8)));
+  assert.equal(auroraCurtainStrength(0), 1);
+  assert.ok(auroraCurtainStrength(1) > .5 && visible.bands.slice(2).every((band) => auroraCurtainStrength(band.layer) < .4));
   assert.ok(visible.bands.every((band) => Math.abs(band.pitch) >= 0.03 && Math.abs(band.roll) >= 0.015));
   assert.ok(visible.bands.every((band) => band.waveAmplitude >= 1.9 && band.waveSpeed >= 0.15));
   assert.ok(Math.max(...visible.bands.map((band) => band.height)) - Math.min(...visible.bands.map((band) => band.height)) > 5);
@@ -262,13 +267,30 @@ test("independent aurora engine builds bounded domain-warped five-veil spline cu
     assert.equal(curtain.geometry.name, "fastnoise-domain-warp-spline-veils");
     assert.ok(bounds.max.z - bounds.min.z > band.curvature * 1.25, "winding centerlines and veil offsets must create genuine depth");
     assert.ok(bounds.max.y - bounds.min.y > 3.2, "the curtain must span meaningful elevation without becoming a tall slab");
-    assert.ok((bounds.max.x - bounds.min.x) / (bounds.max.y - bounds.min.y) > 6, "every path must stay long rather than card-shaped");
+    assert.ok((bounds.max.x - bounds.min.x) / (bounds.max.y - bounds.min.y) > (index < 2 ? 3 : 6), "the sky-crossing arc has tall upright rays in the foreground and shallow distant veils");
     assert.ok(new Set(Array.from({ length: positions.count }, (_, vertex) => positions.getZ(vertex).toFixed(4))).size > AURORA_ENGINE_LIMITS.horizontalSegments);
     assert.ok(curtain.geometry.getAttribute("normal"));
     const facetShade = curtain.geometry.getAttribute("aFacetShade") as THREE.BufferAttribute;
     const veilIndex = curtain.geometry.getAttribute("aVeilIndex") as THREE.BufferAttribute;
     assert.equal(facetShade.count, positions.count);
     assert.equal(veilIndex.count, positions.count);
+    const uvs = curtain.geometry.getAttribute("uv");
+    const roots = new Map<number, number>();
+    let base = -1, tip = -1;
+    for (let i = 0; i < positions.count; i++) {
+      if (veilIndex.getX(i) !== 2) continue;
+      const u = uvs.getX(i), v = uvs.getY(i);
+      if (Math.abs(v - .8) < 1e-4) roots.set(u, positions.getX(i));
+      if (u === .5 && Math.abs(v - .8) < 1e-4) base = i;
+      if (u === .5 && Math.abs(v - .2) < 1e-4) tip = i;
+    }
+    assert.ok(base >= 0 && tip >= 0);
+    const rise = positions.getY(tip) - positions.getY(base);
+    const lean = Math.hypot(positions.getX(tip) - positions.getX(base), positions.getZ(tip) - positions.getZ(base));
+    assert.ok(rise > band.verticalSpan * .48 && lean < rise * .27, "rays ascend from their fold");
+    const foot = [...roots].sort(([u], [next]) => u - next);
+    assert.ok(foot.some(([, x], column) => column > 0 && x < foot[column - 1][1]), "the emitting foot has a returning fold");
+    assert.ok(Math.min(...new Set(facetShade.array as Float32Array)) > .97, "mesh triangles must not create visible sheet edges");
     assert.deepEqual(new Set(Array.from({ length: veilIndex.count }, (_, vertex) => veilIndex.getX(vertex))), new Set([0, 1, 2, 3, 4]));
     assert.equal(curtain.userData.veilCount, AURORA_ENGINE_LIMITS.veilCount);
     assert.ok(new Set(Array.from({ length: facetShade.count }, (_, vertex) => facetShade.getX(vertex).toFixed(3))).size >= 8);
@@ -290,7 +312,8 @@ test("independent aurora engine builds bounded domain-warped five-veil spline cu
     assert.match(material.fragmentShader, /float rays/);
     assert.match(material.fragmentShader, /uDarkness/);
     assert.match(material.fragmentShader, /uLowerEdgeColor/);
-    assert.match(material.fragmentShader, /lowerEdgeMix = smoothstep\(0\.34, 0\.82, vUv\.y\)/);
+    assert.match(material.fragmentShader, /lowerEdgeMix = [^;]+turningLight/);
+    assert.equal(material.uniforms.uProminence.value, auroraCurtainStrength(band.layer));
     assert.match(material.fragmentShader, /verticalColor = mix\(bodyColor, uLowerEdgeColor/);
     assert.ok(material.uniforms.uLowerEdgeColor.value instanceof THREE.Color);
     assert.equal(material.uniforms.uLowerEdgeColor.value.getHex(), band.lowerEdgeColor);
@@ -636,6 +659,29 @@ test("fog thins continuously with view elevation and observer altitude", () => {
     geometry.dispose();
   });
   assert.match(plan.description, /thins smoothly/i);
+});
+
+test("weather banks enclose seeded vapor with clear air and translucent margins", () => {
+  const { clouds } = createAtmospherePlan({ ...atmosphereBase, clouds: "overcast", storming: true });
+  const first = cloudVaporTexture(clouds.masses[0], clouds.regime);
+  const repeat = cloudVaporTexture(clouds.masses[0], clouds.regime);
+  const neighbor = cloudVaporTexture(clouds.masses[1], clouds.regime);
+  assert.deepEqual(first.image.data, repeat.image.data);
+  assert.notDeepEqual(first.image.data, neighbor.image.data);
+  assert.ok(first.image.data.byteLength <= 256 * 1024);
+  assert.equal(first.minFilter, THREE.LinearFilter);
+  const { width, height, depth, data } = first.image;
+  assert.ok(data instanceof Uint8Array);
+  let dense = 0;
+  let thin = 0;
+  for (let z = 0; z < depth; z++) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const density: number = data[4 * ((z * height + y) * width + x)];
+    if (x === 0 || y === 0 || z === 0 || x === width - 1 || y === height - 1 || z === depth - 1) assert.equal(density, 0);
+    if (density > 224) dense++;
+    if (density > 0 && density < 112) thin++;
+  }
+  assert.ok(dense > 150 && thin > 750, "rain decks need a substantial interior and a thinning perimeter");
+  first.dispose(); repeat.dispose(); neighbor.dispose();
 });
 
 test("dry and hostile atmospheric inputs remain deterministic and finite", () => {

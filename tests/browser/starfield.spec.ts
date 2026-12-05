@@ -67,7 +67,7 @@ async function waitForBackgroundPaint(page: Page) {
 /** Reproduce the same reduced-motion scene and camera while omitting only
  * the GPU batch carrying the native star facets. This is a test-page hook.
  * It leaves the actual rendered frame and independent halo geometry intact. */
-async function captureStarBackdrop(page: Page) {
+async function captureStarBackdrops(page: Page) {
   const reference = await page.context().newPage();
   try {
     await reference.addInitScript(() => {
@@ -90,7 +90,11 @@ async function captureStarBackdrop(page: Page) {
     await expect(plot).toHaveAttribute("data-rendered-layer", "stars");
     await expect(canvas).toHaveAttribute("data-star-batch-omitted", "true");
     await waitForBackgroundPaint(reference);
-    return await capturePresentedStarCanvas(reference, canvas);
+    const stars = await capturePresentedStarCanvas(reference, canvas);
+    await selectPlotLayer(reference, "sky");
+    await expect(reference.locator(".battlefield-canvas")).toHaveAttribute("data-rendered-layer", "sky");
+    await waitForBackgroundPaint(reference);
+    return { stars, sky: await capturePresentedStarCanvas(reference, canvas) };
   } finally {
     await reference.close();
   }
@@ -283,7 +287,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   test.setTimeout(90_000); // The matched background opens a second full WebGL scene on software-rendered CI.
   // Pixel thresholds need a reproducible composition. A separate test below
   // retains native cryptographic entropy and proves that fresh sessions differ.
-  const background = await captureStarBackdrop(page);
+  const { stars: background, sky: skyBackground } = await captureStarBackdrops(page);
   await installDeterministicVisualEntropy(page);
   await openSession(page);
   await openVisualizationOnCompactView(page);
@@ -422,7 +426,8 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   await selectPlotLayer(page, "sky");
   const skyPlot = page.locator(".battlefield-canvas.layer-sky");
   await expect(skyPlot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
-  const skyMetrics = await measureStarfieldPixels(page, skyPlot.locator(":scope > canvas"));
+  await waitForBackgroundPaint(page);
+  const { metrics: skyMetrics } = await captureStarfieldPixels(page, skyPlot.locator(":scope > canvas"), { background: skyBackground });
   await testInfo.attach("starfield-sky-pixel-metrics.json", {
     body: JSON.stringify(skyMetrics, null, 2),
     contentType: "application/json",

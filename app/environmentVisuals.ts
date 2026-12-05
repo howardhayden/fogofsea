@@ -541,14 +541,20 @@ type AuroraInput = {
 // Cool green and cyan carry the event at a distance. Pearl, lilac and warm
 // coral sit on the folds and occasionally rise into the taller rays.
 const AURORA_COLORS = [
-  0x50ddaa, 0x5acdc4, 0x86a0ee, 0xb68bd8, 0x79d8a0, 0x56b4ce, 0x99a9e3,
+  0x59efa7, 0x44e8bb, 0x6ded97, 0x50d8ae, 0x7be5ad, 0x47d9ba, 0x64e9a3,
 ] as const;
 const AURORA_ACCENTS = [
-  0x77ebba, 0x71eece, 0xb7aceb, 0xeaa2bd, 0xe3cd91, 0x73e5cf, 0xc2aae8,
+  0x73cfd6, 0x85b8e0, 0x9dc5df, 0x76d1ce, 0x84c9df, 0x99b3d8, 0x89d9c1,
 ] as const;
 const AURORA_LOWER_EDGE_COLORS = [
-  0xe8e89c, 0xf7b8d3, 0x94f2ce, 0x91e1e9, 0xd2b0ee, 0xffc7a1, 0xc2edd1,
+  0xffccab, 0xf6becb, 0xebe2a4, 0xf6c19f, 0xe8b3cf, 0xffdaa1, 0xefc5bb,
 ] as const;
+
+// One near curtain carries the eye across the composition. The other five or
+// six arcs recede into the horizon and leave dark breathing room above it.
+export function auroraCurtainStrength(layer: number) {
+  return [1, .57, .18, .34, .15, .12, .11][layer] ?? .15;
+}
 
 /** Auditable opacity envelope before the existing darkness multiplier. */
 export const AURORA_OPACITY_ENVELOPE = {
@@ -563,13 +569,13 @@ export const AURORA_OPACITY_ENVELOPE = {
 // height, and depth. Their soft tapered ends may overlap but never align into
 // the short front-facing cards that made the earlier aurora look drawn on.
 const AURORA_CURTAIN_ANCHORS = [
-  { x: -11, height: 8.2, depth: -25, width: 76, span: 6.4, skew: 2.8, tilt: -0.36, pitch: 0.1, roll: -0.07 },
-  { x: 10, height: 12.8, depth: -34, width: 86, span: 7.1, skew: -3.1, tilt: 0.27, pitch: -0.08, roll: 0.06 },
-  { x: -7, height: 24.8, depth: -47, width: 96, span: 8.2, skew: 2.5, tilt: -0.21, pitch: 0.07, roll: 0.05 },
-  { x: 14, height: 5.6, depth: -23, width: 72, span: 5.8, skew: -2.2, tilt: 0.39, pitch: -0.12, roll: -0.05 },
-  { x: -16, height: 17.2, depth: -57, width: 106, span: 7.6, skew: -2.7, tilt: -0.28, pitch: 0.12, roll: 0.08 },
-  { x: 17, height: 29.2, depth: -69, width: 98, span: 8.7, skew: 3.2, tilt: 0.31, pitch: -0.1, roll: -0.08 },
-  { x: 2, height: 32.5, depth: -41, width: 88, span: 7.8, skew: -2.4, tilt: 0.14, pitch: 0.14, roll: 0.04 },
+  { x: -4, height: 13.8, depth: -35, width: 97, span: 16.1, skew: 1.7, tilt: -0.19, pitch: 0.065, roll: 0.095 },
+  { x: 13, height: 17.9, depth: -49, width: 97, span: 11.4, skew: -1.8, tilt: 0.21, pitch: -0.07, roll: -0.105 },
+  { x: -14, height: 24.5, depth: -59, width: 102, span: 7.1, skew: 2.1, tilt: -0.13, pitch: 0.08, roll: 0.055 },
+  { x: 12, height: 4.6, depth: -25, width: 76, span: 5.9, skew: -1.4, tilt: 0.27, pitch: -0.075, roll: -0.06 },
+  { x: -17, height: 1.4, depth: -63, width: 106, span: 6.8, skew: -2.3, tilt: -0.23, pitch: 0.09, roll: 0.075 },
+  { x: 15, height: 35.3, depth: -71, width: 101, span: 6.9, skew: 1.8, tilt: 0.18, pitch: -0.09, roll: -0.075 },
+  { x: 6, height: 29.0, depth: -45, width: 90, span: 6.7, skew: -2.0, tilt: 0.12, pitch: 0.08, roll: 0.05 },
 ] as const;
 
 export const AURORA_DARKNESS = {
@@ -651,7 +657,7 @@ export function createAuroraPlan(input: AuroraInput): AuroraPlan {
     temperatureProxyCelsius,
     bands,
     description: visible
-      ? `${hemisphere === "northern" ? "Northern" : "Southern"} auroral light forms ${bands.length} long, tapered, low-poly curtain paths expansively across staggered pitch, yaw, elevation, and depth. A separate WebGL engine adapts the MIT-licensed FastNoise Lite progressive domain-warp technique: five unjoined translucent veils follow every curved three-dimensional centerline, producing fibers and spatial volume without closed cloth slabs or hard rectangular ends. Broad paths overlap at different distances, snake across the sky, waver in three axes, breathe, and continually evolve on asynchronous bounded cycles. Each curtain shifts into a distinct complementary color along its lower edge. Luminance follows an explicit darkness scale—zero by day, clearly visible at dawn, brighter at dusk, and brightest at night. Soft native green, cyan, violet, rose, mint, pale gold, and peach remain non-flashing, respect scene fog and depth, and become still under reduced motion.`
+      ? `${hemisphere === "northern" ? "Northern" : "Southern"} auroral light forms ${bands.length} long, tapered, low-poly curtain paths across the polar sky. A bright jade arc doubles back on itself, with slender green and blue-green rays rising from its folds. Fainter arcs recede toward the horizon. The MIT-licensed FastNoise Lite progressive domain-warp technique bends five unjoined translucent veils around each curved path. A turning fold picks up a distinct complementary color along its lower edge, from shell pink to pale gold. Waves of light travel slowly along each curtain on independent, non-flashing cycles. The event is zero by day, clearly visible at dawn, brighter at dusk, and brightest at night. Its folds and rays remain visible in a still pose with reduced motion.`
       : `No aurora is visible under this latitude, seasonal temperature, local light, cloud, precipitation, and seeded space-weather combination.`,
   };
 }

@@ -544,6 +544,11 @@ export type StarfieldVisibilityInput = {
   subsurfaceOptics?: SubsurfaceOpticsPlan;
 };
 
+export function twilightStarTransmission(layer: StarfieldVisibilityInput["viewLayer"], time: StarfieldVisibilityInput["time"]) {
+  if (layer === "stars" || layer === "subsurface") return 1;
+  return time === "dawn" ? 0.42 : time === "dusk" ? 0.50 : 1;
+}
+
 /**
  * Applies an apparent-brightness threshold instead of uniformly hiding the
  * sky. Rare brilliant stars can survive daylight; only the brightest survive
@@ -767,6 +772,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
       attribute float aFacetHalo;
       varying vec3 vPointColor;
       varying vec3 vViewNormal;
+      varying vec2 vFacetOffset;
       varying float vAlpha;
       varying float vFacetHalo;
       uniform float uTime;
@@ -839,6 +845,10 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
         }
         ` : ""}
         gl_Position = projectionMatrix * mvPosition;
+        // Project the existing jewel's local offset into the view plane. The
+        // falloff follows the native core, including its scale and orientation.
+        vFacetOffset = (mat3(modelViewMatrix) * mat3(instanceMatrix) * position).xy
+          / max(length(instanceMatrix[0].xyz), 0.0001);
         vPointColor = instanceColor;
         vViewNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
         vAlpha = aBaseAlpha * (1.0 + shimmer * aTwinkleProfile.z);
@@ -849,6 +859,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
     fragmentShader: `
       varying vec3 vPointColor;
       varying vec3 vViewNormal;
+      varying vec2 vFacetOffset;
       varying float vAlpha;
       varying float vFacetHalo;
       ${atmosphere ? `
@@ -873,6 +884,15 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
           clamp(vAlpha * ${STARFIELD_LIMITS.haloAlphaFactor.toFixed(2)}, 0.0, ${STARFIELD_LIMITS.maxHaloAlpha.toFixed(2)}),
           shell
         );
+        // Keep subpixel glints luminous. A resolved jewel has a hot center
+        // and a feathered rim, so the outer facets dissolve into the painting.
+        float footprint = max(fwidth(vFacetOffset.x), fwidth(vFacetOffset.y));
+        float resolved = 1.0 - smoothstep(0.14, 0.42, footprint);
+        float radius2 = dot(vFacetOffset, vFacetOffset);
+        float rim = smoothstep(mix(0.065, 0.12, shell), mix(0.67, 1.48, shell), radius2);
+        layerAlpha *= 1.0 - resolved * rim * mix(0.82, 0.94, shell);
+        float pearl = smoothstep(0.55, 0.87, min(vPointColor.r, min(vPointColor.g, vPointColor.b)));
+        layerLight *= 1.0 + (0.1 * resolved + 0.20 * pearl) * (1.0 - rim * resolved) * (1.0 - shell);
         gl_FragColor = vec4(vPointColor * layerLight, layerAlpha);
         ${atmosphere ? `
         if (vFacetHalo > 1.5) {
@@ -921,7 +941,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
   });
 }
 
-function createStarBatches(plan: StarfieldPlan, root: THREE.Group, atmosphere?: StarAtmosphereConfig) {
+function createStarBatches(plan: StarfieldPlan, root: THREE.Group, transmission: number, atmosphere?: StarAtmosphereConfig) {
   if (plan.stars.length === 0) return [];
   const geometry = starGeometry(atmosphere);
   const twinkleProfiles = new Float32Array(plan.stars.length * 4);
@@ -969,7 +989,7 @@ function createStarBatches(plan: StarfieldPlan, root: THREE.Group, atmosphere?: 
         + unitHash(star, 12.43) * (STARFIELD_LIMITS.maxShiftWorldUnits - STARFIELD_LIMITS.minShiftWorldUnits)
       : 0;
     const prominenceBoost = star.prominence === "jewel" ? 0.1 : 0;
-    baseAlphas[index] = Math.min(0.98, prominenceBoost + (star.population === "nebula"
+    baseAlphas[index] = transmission * Math.min(0.98, prominenceBoost + (star.population === "nebula"
       ? 0.39 + star.brightness * 0.57
       : 0.34 + star.brightness * 0.58));
     position.set(star.x, star.y, star.z);
@@ -993,13 +1013,14 @@ export function createStarfield(
   scene: THREE.Scene,
   plan: StarfieldPlan,
   atmosphere?: StarAtmosphereConfig,
+  transmission = 1,
 ): StarfieldRuntime {
   const root = new THREE.Group();
   root.name = "procedural-starfield";
   scene.add(root);
   const resolved = atmosphere ? normalizeStarAtmosphereConfig(atmosphere) : undefined;
   const admittedAtmosphere = resolved?.enabled && resolved.intensity > 0 && plan.appearance === "direct sky" ? resolved : undefined;
-  const starBatches = createStarBatches(plan, root, admittedAtmosphere);
+  const starBatches = createStarBatches(plan, root, transmission, admittedAtmosphere);
   const nebulae = plan.nebulae;
   return { root, plan, starBatches, nebulae };
 }

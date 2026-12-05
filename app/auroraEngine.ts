@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type AuroraBandPlan, type AuroraPlan } from "./environmentVisuals";
+import { auroraCurtainStrength, type AuroraBandPlan, type AuroraPlan } from "./environmentVisuals";
 
 /**
  * The flow field in this independent aurora engine adapts the progressive
@@ -60,42 +60,30 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
       const u = column / columns;
       const centered = u - 0.5;
       const pathPhase = u * Math.PI * 2;
-      const centerY = Math.sin(pathPhase * 0.74 + band.phase) * band.verticalSpan * 0.16
-        + Math.sin(pathPhase * 2.1 + band.phase * 0.43) * band.verticalSpan * 0.055
-        + Math.sin(pathPhase * 0.31 + band.phase * 1.17) * band.verticalSpan * 0.08;
-      const centerZ = Math.sin(pathPhase * 0.71 + band.phase * 0.9) * band.curvature
-        + Math.sin(pathPhase * 2.37 + band.phase * 0.48) * band.rippleDepth
-        + Math.cos(pathPhase * 0.27 + band.phase * 1.36) * band.curvature * 0.26;
-      const dzdu = Math.cos(pathPhase * 0.71 + band.phase * 0.9) * band.curvature * Math.PI * 2 * 0.71
-        + Math.cos(pathPhase * 2.37 + band.phase * 0.48) * band.rippleDepth * Math.PI * 2 * 2.37;
-      const tangentLength = Math.hypot(band.width, dzdu) || 1;
-      const normalX = -dzdu / tangentLength;
-      const normalZ = band.width / tangentLength;
-      const pleat = Math.sin(pathPhase * 1.45 + band.phase) + 0.28 * Math.sin(pathPhase * 3.6 - band.phase);
-      const planeOffset = veilOffset * band.thickness * (0.41 + 0.21 * Math.cos(pathPhase * 1.4 + band.phase));
-      // Fold a portion of each path back along itself. The turn in the hanging
-      // edge makes a luminous hook as the sheet rolls through the sightline.
-      const foldedX = band.lateralBend * Math.sin(pleat * 2.7 + band.phase) * 0.86;
-      const endEnvelope = Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.42);
-      const localLength = band.verticalSpan
-        * (0.12 + endEnvelope * 0.88)
-        * (0.86 + Math.sin(pathPhase * 1.63 + band.phase * 1.31) * 0.18);
+      const route = pathPhase + band.phase * 0.30;
+      const endEnvelope = Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.48);
+      // The emitting foot winds through space. Vertical columns share this
+      // foot at every altitude, so a ray stays upright even at a tight bend.
+      const fold = Math.sin(route * 1.8 + band.phase * 0.22);
+      const bend = (u - (.51 + .10 * Math.sin(band.phase))) / .121;
+      const curlEnvelope = Math.exp(-bend * bend);
+      const curlX = -band.width * .095 * Math.sin(2.65 * bend) * curlEnvelope;
+      const footX = centered * band.width + band.lateralBend * (.42 * Math.sin(2.45 * route) + .21 * fold)
+        + curlX;
+      const footY = band.verticalSpan * (.23 * Math.sin(route * 1.16)
+        + .10 * Math.sin(route * 2.9 + fold) + .035 * Math.sin(route * 5.5) + .21 * curlEnvelope * Math.cos(2.1 * bend));
+      const footZ = band.curvature * Math.sin(route * .84 + band.phase * .19)
+        + band.rippleDepth * Math.sin(2.45 * route + fold) + band.curvature * .40 * curlEnvelope;
+      const sheetLength = band.verticalSpan * (.19 + 1.09 * endEnvelope)
+        * (.92 + .12 * Math.cos(2.1 * route));
+      const separation = veilOffset * band.thickness * (.14 + .09 * fold);
 
       for (let row = 0; row <= rows; row += 1) {
         const v = row / rows;
-        const verticalEnvelope = Math.sin(v * Math.PI);
-        const fold = Math.sin(pathPhase * 3.15 + v * 4.1 + band.phase + veil * 1.7);
-        const x = centered * band.width + foldedX + (1 - v) * pleat * band.verticalSkew * 0.64
-          + normalX * planeOffset
-          + v * band.verticalSkew * 0.26
-          + fold * verticalEnvelope * 0.26
-          + Math.sin(pathPhase * 0.43 + band.phase * 0.7) * band.lateralBend;
-        const y = centerY - v * localLength + (1 - v) * (1 - v) * localLength * 0.27
-          + verticalEnvelope * Math.sin(pathPhase * 4.3 + band.phase * 0.72 + veil) * 0.18;
-        const z = centerZ
-          + normalZ * planeOffset
-          + fold * verticalEnvelope * band.rippleDepth * 0.25
-          + v * Math.sin(pathPhase * 1.2 + band.phase) * 0.78;
+        const rise = .80 - v;
+        const x = footX + rise * band.verticalSkew * (.35 + .38 * fold) + separation * Math.sin(route);
+        const y = footY + rise * sheetLength;
+        const z = footZ + separation + rise * band.rippleDepth * .095;
         vertices.push(x, y, z);
         uvs.push(u, v);
         veilIndices.push(veil);
@@ -128,7 +116,7 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
   const positions = geometry.getAttribute("position");
   const facetShade = new Float32Array(positions.count);
   for (let triangle = 0; triangle < positions.count / 3; triangle += 1) {
-    const shade = 0.76 + ((triangle * 17 + band.layer * 23) % 9) / 8 * 0.2;
+    const shade = 0.976 + ((triangle * 17 + band.layer * 23) % 9) / 8 * 0.024;
     facetShade.fill(shade, triangle * 3, triangle * 3 + 3);
   }
   geometry.name = "fastnoise-domain-warp-spline-veils";
@@ -183,6 +171,7 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
         uWaveAmplitude: { value: band.waveAmplitude },
         uWaveSpeed: { value: band.waveSpeed },
         uDarkness: { value: plan.darknessMultiplier },
+        uProminence: { value: auroraCurtainStrength(band.layer) },
       },
     ]),
     vertexShader: `
@@ -203,15 +192,15 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
         vFacetShade = aFacetShade;
         vVeilIndex = aVeilIndex;
         float time = uTime * uWaveSpeed;
-        vec2 warp = fnlProgressiveDomainWarp(vec2(uv.x * 4.6, uv.y * 2.35 + aVeilIndex * 0.71), uPhase * 7.31, time);
-        float sideEnvelope = pow(max(0.0, sin(uv.x * 3.14159265)), 0.42);
-        float hangingEnvelope = sin(uv.y * 3.14159265) * sideEnvelope;
-        float longWave = sin(uv.x * 10.7 + time * 3.2 + uPhase + aVeilIndex * 1.13);
+        // Sample the route once along longitude. Every vertex on that ray
+        // receives the same displacement, including its point of emission.
+        vec2 warp = fnlProgressiveDomainWarp(vec2(uv.x * 3.6, uPhase), uPhase * 7.31, time);
+        float sideEnvelope = sin(uv.x * 3.14159265);
+        float travelingFold = sin(uv.x * 17.0 + time * 0.85 + uPhase);
         vec3 transformed = position;
-        transformed.z += (warp.x * 1.85 + longWave * 0.54) * uWaveAmplitude * hangingEnvelope;
-        transformed.x += warp.y * uWaveAmplitude * 0.68 * (0.25 + hangingEnvelope);
-        transformed.y += (warp.y * 0.51 + sin(uv.x * 18.0 + time * 2.1 + uPhase) * 0.18)
-          * uWaveAmplitude * sideEnvelope;
+        transformed.x += warp.x * uWaveAmplitude * .42 * sideEnvelope;
+        transformed.y += (warp.y * .61 + travelingFold * .19) * uWaveAmplitude * sideEnvelope;
+        transformed.z += (warp.x * .86 + travelingFold * .42) * uWaveAmplitude * sideEnvelope;
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -228,52 +217,61 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
       uniform float uTime;
       uniform float uPhase;
       uniform float uWaveSpeed;
+      uniform float uProminence;
       varying vec2 vUv;
       varying float vFacetShade;
       varying float vVeilIndex;
-      ${DOMAIN_WARP_GLSL}
+      float rayHash(float cell) {
+        return fract(sin(cell * 127.1 + uPhase * 13.7) * 4375.54);
+      }
       void main() {
         float time = uTime * uWaveSpeed;
-        vec2 warp = fnlProgressiveDomainWarp(vec2(vUv.x * 5.1, vUv.y * 2.8 + vVeilIndex * 0.83), uPhase * 7.31, time);
-        float sideFade = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
-        // The lower hem supplies a continuous thin line. Rays of unequal
-        // lengths lift off it; most space above each arc stays transparent.
-        float scallop = sin(vUv.x * 24.0 + uPhase + 1.8 * sin(vUv.x * 8.5 + uPhase * 0.6));
-        float hem = 0.75 + 0.065 * warp.y + 0.084 * scallop;
-        float aboveHem = hem - vUv.y;
-        float tailFade = smoothstep(-0.13, 0.015, aboveHem);
-        float fold = vUv.x + warp.x * 0.058 + aboveHem * (0.012 * sin(vUv.x * 9.0 + uPhase) + 0.008 * warp.y);
-        float coarse = 0.5 + 0.5 * sin(fold * 42.0 + 2.4 * sin(fold * 15.0 + uPhase));
-        float pleats = 0.5 + 0.5 * sin(fold * 237.0 + 2.3 * sin(fold * 41.0 - uPhase) + warp.y * 1.8);
-        float fibers = 0.5 + 0.5 * sin(fold * 651.0 + 3.8 * sin(fold * 83.0 + uPhase));
-        float rays = pow(pleats, 3.0) * (0.48 + 0.52 * fibers);
-        float rayHeight = 0.16 + 0.40 * coarse + 0.14 * pleats;
-        float reach = 1.0 - smoothstep(0.03, rayHeight, max(aboveHem, 0.0));
-        float rim = exp(-abs(aboveHem) * 32.0);
-        float veil = 1.0 - smoothstep(0.025, 0.80, max(aboveHem, 0.0));
-        float centerWeight = 1.0 - abs(vVeilIndex - 2.0) * 0.5;
-        float opening = 0.38 + 0.62 * smoothstep(-0.55, 0.72, sin(fold * 12.0 + uPhase + warp.y));
-        float luminance = clamp(0.28 + reach * rays * 0.48 + rim * 0.24, 0.28, 1.0);
-        float light = veil * (0.035 + 0.07 * coarse) + reach * (0.13 + 0.79 * rays) + rim * (1.07 + 0.39 * coarse);
-        float highRay = veil * rays * smoothstep(0.10, 0.35, aboveHem) * 0.37;
-        float alpha = uOpacity * sideFade * tailFade * (light + highRay) * opening
-          * (0.30 + centerWeight * 0.66) * smoothstep(0.0, 0.1, vUv.y);
-        if (alpha < 0.0025) discard;
-        vec3 bodyColor = mix(uColor, uAccentColor, 0.12 + 0.53 * coarse * smoothstep(0.07, 0.55, aboveHem));
-        float lowerEdgeMix = smoothstep(0.34, 0.82, vUv.y) * (0.13 + 0.53 * rim) * (0.42 + 0.58 * coarse);
+        float u = vUv.x;
+        float sideFade = smoothstep(0.0, 0.09, u) * (1.0 - smoothstep(0.90, 1.0, u));
+        float curl = sin(u * 22.0 + uPhase * .63 + 1.5 * sin(u * 8.3 - time * .25));
+        float hem = .79 + .055 * curl + .021 * sin(u * 46.0 + curl * 1.9 + time * .33);
+        float above = hem - vUv.y;
+        float tailFade = smoothstep(-.032, .010, above);
+        // Irregular groups of fine, magnetic-field-aligned beams. A ray's
+        // width and height belong to its longitude, not to a noisy UV sheet.
+        float packet = .5 + .5 * sin(u * 26.0 + 2.15 * sin(u * 10.0 + uPhase) - time * .48);
+        float grainU = u + .009 * sin(u * 23.0 - time * .43)
+          + above * (.004 * curl + .002 * sin(u * 16.0 + time * .29));
+        float grid = grainU * 245.0 + time * .29;
+        float cell = floor(grid);
+        float seed = rayHash(cell);
+        float center = .24 + .52 * seed;
+        float width = .065 + .27 * pow(rayHash(cell + 83.0), 2.0);
+        float aa = min(.24, fwidth(grid) * .45);
+        float strand = exp(-pow((fract(grid) - center) / (width + aa), 2.0)) * width / (width + aa);
+        float fine = .5 + .5 * sin(grainU * 2240.0 + 2.4 * sin(grainU * 301.0));
+        float individual = .18 + .82 * pow(rayHash(cell + 47.0), 1.47);
+        float ribbons = .5 + .5 * sin(grainU * 113.0 + 2.5 * sin(grainU * 37.0 + uPhase));
+        float rays = (.17 + .20 * ribbons + 1.27 * strand * individual) * (.81 + .19 * fine);
+        float rayHeight = .108 + .31 * packet + .25 * ribbons + .21 * seed * individual;
+        float reach = 1.0 - smoothstep(.015, rayHeight, max(above, 0.0));
+        float rim = exp(-abs(above) * 61.0);
+        float footGlow = exp(-abs(above) * 18.0);
+        float centerWeight = 1.0 - smoothstep(0.0, 1.6, abs(vVeilIndex - 2.0));
+        float opening = .38 + .62 * smoothstep(-.86, .74, sin(u * 12.0 + .72 * uPhase + .52 * curl));
+        float core = rim * (1.37 + .78 * packet);
+        float column = tailFade * reach * (rays * (1.35 + .92 * packet) + .11);
+        float glow = footGlow * .59;
+        float light = (core + column + glow) * centerWeight + (glow + column * .28) * (1.0 - centerWeight) * .42;
+        float alpha = min(.93, uOpacity * sideFade * opening * uProminence * light) * smoothstep(.005, .10, vUv.y);
+        if (alpha < .0025) discard;
+        float peak = smoothstep(.55, .94, packet) * smoothstep(.24, .65, above);
+        vec3 bodyColor = mix(uColor, uAccentColor, .16 + peak * .63);
+        float turningLight = smoothstep(.76, .995, .5 + .5 * sin(u * 22.0 + uPhase + .7 * curl));
+        float lowerEdgeMix = smoothstep(.56, .805, vUv.y) * (.26 * footGlow + .74 * rim)
+          * turningLight * .91;
         vec3 verticalColor = mix(bodyColor, uLowerEdgeColor, lowerEdgeMix);
-        // Green emission leads at the foot. Isolated violet and coral rays lift
-        // out of that lower light instead of washing the full sheet gray.
-        vec3 lowerGreen = vec3(0.12, 0.84, 0.43);
-        float greenBand = smoothstep(0.08, 0.43, uColor.g - uColor.r * 0.49);
-        vec3 hemColor = mix(uLowerEdgeColor, lowerGreen, 0.08 + 0.86 * greenBand);
-        verticalColor = mix(verticalColor, hemColor, rim * (0.30 + 0.42 * centerWeight));
-        verticalColor = mix(verticalColor, vec3(0.61, 0.13, 0.66), smoothstep(0.10, 0.46, aboveHem) * (0.24 + 0.56 * coarse));
-        verticalColor = mix(verticalColor, vec3(0.72, 0.96, 0.78), pow(rim, 4.0) * rays * 0.23);
+        vec3 litHem = mix(verticalColor, vec3(.51, 1.0, .66), rim * .32 * (1.0 - turningLight));
+        float luminance = clamp(.28 + .47 * rays * reach + .25 * rim, .28, 1.0);
         float colorEnergy = ${AURORA_LUMINANCE_ENVELOPE.base.toFixed(2)}
           + luminance * ${AURORA_LUMINANCE_ENVELOPE.textureContribution.toFixed(2)}
           + uDarkness * ${AURORA_LUMINANCE_ENVELOPE.darknessContribution.toFixed(2)};
-        gl_FragColor = vec4(verticalColor * colorEnergy * vFacetShade, alpha);
+        gl_FragColor = vec4(litHem * colorEnergy * vFacetShade, alpha);
         #include <fog_fragment>
         #include <colorspace_fragment>
       }

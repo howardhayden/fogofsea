@@ -1,8 +1,15 @@
 import * as THREE from "three";
 import type { CloudRegime } from "./environmentVisuals";
+import type { ScenePaintTextures } from "./scenePaintTextures";
 import type { ViewLayer } from "./viewModel";
 
-export const nightPanoramaUrl = new URL("./art/night-panorama.png", import.meta.url).href;
+export const nightPanoramaUrl = new URL("./art/painted-night.webp", import.meta.url).href;
+
+/** In air the polar curtains remain the brightest light. The dedicated star
+ * view sees the full painted background even when the aurora is active below. */
+export function nightSkyExposure(layer: ViewLayer, auroraVisible: boolean) {
+  return auroraVisible && layer !== "stars" ? 0.135 : 0.40;
+}
 
 /** Only admitted celestial dust is painted. The underwater sightline stays clear. */
 export function nightSkyPaintStrength(
@@ -21,35 +28,32 @@ export function nightSkyPaintStrength(
  * for decoding before exposing the sampler, including for a still frame.
  * A disposed scene abandons its request safely if the player changes view. */
 export function paintNightCanopy(
-  material: THREE.MeshBasicMaterial, strength: number, lightTheme: boolean, onReady?: () => void,
+  material: THREE.MeshBasicMaterial, strength: number, lightTheme: boolean, exposure: number, textures: ScenePaintTextures, onReady?: () => void,
 ) {
   if (strength <= 0 || typeof document === "undefined") return;
-  let live = true;
-  const texture = new THREE.TextureLoader().load(nightPanoramaUrl, () => {
-    if (!live) return;
+  textures.bind(nightPanoramaUrl, material, texture => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+  }, texture => {
     material.map = texture;
     material.onBeforeCompile = shader => {
       shader.uniforms.nightPaintStrength = { value: strength * (lightTheme ? .79 : .94) };
-      shader.fragmentShader = 'uniform float nightPaintStrength;\n' + shader.fragmentShader.replace(
+      shader.uniforms.nightPaintExposure = { value: exposure };
+      shader.fragmentShader = 'uniform float nightPaintStrength;\nuniform float nightPaintExposure;\n' + shader.fragmentShader.replace(
         '#include <map_fragment>', '',
       ).replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 paint = texture2D(map, vMapUv).rgb;
+        vec3 paint = texture2D(map, vMapUv).rgb * nightPaintExposure;
         diffuseColor.rgb = mix(diffuseColor.rgb, paint, nightPaintStrength);`);
     };
-    material.customProgramCacheKey = () => "night-sky-pigment-v1";
+    material.customProgramCacheKey = () => "painted-night-river-v1";
     material.needsUpdate = true;
     onReady?.();
-  });
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  material.addEventListener("dispose", () => {
-    live = false;
-    texture.dispose();
   });
 }
 
 export function nightSkyCrop(heading: number, elevation: number) {
-  const u = (1.25 - heading / 360) % 1;
+  const bearing = (heading % 360 + 360) % 360;
+  const u = (1.25 - bearing / 360) % 1;
   const center = u < .5 ? u + 1 : u;
   return `translate(${-50 * center}%, ${-50 + elevation / 1.8}%)`;
 }
