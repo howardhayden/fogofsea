@@ -231,6 +231,10 @@ test("subsurface cosmos never bypasses the active celestial sightline", async ({
   expect(state.precipitationParticles).toBe(0);
   expect(state.rainCurtains).toBe(0);
   await expect(plot.locator(".fallback-weather")).toHaveCount(0);
+  for (const selector of [".fallback-clouds", ".fallback-fog", ".fallback-horizon", ".fallback-waves"]) {
+    await expect(plot.locator(selector)).toHaveCSS("display", "none");
+  }
+  expect(await plot.locator(".ice-floe").evaluateAll(floes => floes.every(floe => getComputedStyle(floe).display === "none"))).toBe(true);
   if (state.bodyVisible) {
     expect(state.aperture).toBe("open");
     expect(state.stars).toBeGreaterThan(0);
@@ -448,6 +452,7 @@ test("regional wildlife is bounded environmental scenery and never a tactical co
 
   await selectPlotLayer(page, "stars");
   plot = page.locator(".battlefield-canvas.layer-stars");
+  await expect(plot.locator(".fallback-waves")).toHaveCSS("display", "none");
   await expect(plot).toHaveAttribute("data-rendered-layer", "stars");
   await expect(plot).toHaveAttribute("data-wildlife-individuals", "0");
   await expect(plot.locator(".fallback-wildlife i")).toHaveCount(0);

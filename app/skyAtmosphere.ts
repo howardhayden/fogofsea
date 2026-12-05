@@ -42,10 +42,9 @@ export function twilightWarmth(
 }
 
 const WARM_TWILIGHT = {
-  // Fresh Atlantic salmon pink opens into very pale banana cream at the horizon.
-  // Keep dusk quieter than dawn and the dark interface's canopy more subdued.
-  light: { dawn: [0xf29b88, 0xfff2d8, 0xfffbed], dusk: [0xe28c82, 0xfcecd2, 0xfff6e4] },
-  dark: { dawn: [0xc9857c, 0xecddbd, 0xf7edd5], dusk: [0xb57470, 0xddceb3, 0xeee2c9] },
+  // Horizon, sunlit lower air and high sky separate even in clear twilight.
+  light: { dawn: [0x6b92bc, 0xf0b5ad, 0xffe6bd], dusk: [0x5b6598, 0xdf8c8e, 0xffc887] },
+  dark: { dawn: [0x556f97, 0xd49ca3, 0xf8d9b2], dusk: [0x484c80, 0xcb7987, 0xf5af79] },
 } as const;
 
 /** Only the canopy colors change; water, lighting and star hue stay canonical. */
@@ -61,6 +60,32 @@ export function skyCanopyColors(
   const target = WARM_TWILIGHT[theme][time];
   return original.map((color, index) => new THREE.Color(color)
     .lerp(new THREE.Color(target[index]), amount).getHex()) as [number, number, number];
+}
+
+/** The colors are baked into the daylight dome once. Elevation is measured
+ * from the real sea horizon; a broad peach afterglow follows solar azimuth
+ * while the opposite horizon retains cooler maritime haze. */
+export function daylightCanopyColor(theme: SkyTheme, time: Exclude<SkyTime, "night">, density: number,
+  anchors: readonly [number, number, number], sun: THREE.Vector3) {
+  const [top, middle, horizon] = anchors.map(hex => new THREE.Color(hex));
+  const daylight = time === "day";
+  const counterglow = new THREE.Color(daylight ? (theme === "light" ? 0xaccbd7 : 0x8cabb9)
+    : time === "dawn" ? 0xafa3be : 0xb398ae);
+  const sunGlow = new THREE.Color(daylight ? 0xfff0ce : time === "dawn" ? 0xffddaa : 0xffb168);
+  const warmth = daylight ? 1 - THREE.MathUtils.smoothstep(density, .008, .024) : twilightWarmth(time, density);
+  const horizontal = Math.hypot(sun.x, sun.z) || 1;
+  return (target: THREE.Color, x: number, y: number, z: number) => {
+    const height = Math.max(0, y);
+    const towardSun = (x * sun.x + z * sun.z) / (horizontal * (Math.hypot(x, z) || 1));
+    const lowerAir = THREE.MathUtils.smoothstep(height, 0, daylight ? .24 : .19);
+    const upperAir = THREE.MathUtils.smoothstep(height, daylight ? .11 : .07, daylight ? .84 : .66);
+    target.copy(horizon).lerp(middle, lowerAir).lerp(top, upperAir);
+    const veil = 1 - THREE.MathUtils.smoothstep(height, .01, daylight ? .35 : .31);
+    target.lerp(counterglow, warmth * veil * .53 * (1 - towardSun) * .5);
+    const sunward = THREE.MathUtils.smoothstep(towardSun, -.22, 1);
+    const glow = Math.exp(-((height - .055) ** 2) / (daylight ? .029 : .012));
+    return target.lerp(sunGlow, warmth * (daylight ? .25 : .52) * sunward * glow);
+  };
 }
 
 function fract(value: number) { return value - Math.floor(value); }

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { drawFallbackCurtain } from "../../app/fallbackAurora";
 import { openPlotData, selectPlotLayer } from "./helpers/plot";
 
 async function openSession(page: Page) {
@@ -87,26 +88,34 @@ test("one canonical glass source owns every occupied app surface", () => {
   expect(css).toMatch(/\.force-heading[^{}]*\{[^}]*background:\s*transparent[^}]*backdrop-filter:\s*none/i);
 });
 
-test("fallback aurora uses long fibered perspective paths instead of rectangular bands", () => {
+test("fallback aurora paints a scalloped hem with transparent sky around its rays", async ({ page }) => {
+  await page.setContent('<canvas data-phase="1.62" data-color="#65d9a3" data-accent="#de9ed4" data-lower="#b5e9b6"></canvas>');
+  const canvas = page.locator("canvas");
+  await canvas.evaluate<void, void, HTMLCanvasElement>(drawFallbackCurtain);
+  const shape = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const { width, height } = element;
+    const image = element.getContext("2d")!.getImageData(0, 0, width, height).data;
+    const hems = [];
+    let empty = 0, veil = 0;
+    for (let x = 0; x < width; x++) {
+      let brightest = 0, edge = 0;
+      for (let y = 0; y < height; y++) {
+        const alpha = image[(y * width + x) * 4 + 3];
+        if (!alpha) empty++;
+        if (alpha > 20 && alpha < 160) veil++;
+        if (alpha > brightest) { brightest = alpha; edge = y; }
+      }
+      if (brightest > 165) hems.push(edge);
+    }
+    return { coverage: hems.length / width, height: Math.max(...hems) - Math.min(...hems),
+      empty: empty / (width * height), veil: veil / (width * height) };
+  });
+  expect(shape.coverage).toBeGreaterThan(.98);
+  expect(shape.height).toBeGreaterThan(36);
+  expect(shape.empty).toBeGreaterThan(.53);
+  expect(shape.veil).toBeGreaterThan(.07);
   const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
-  const curtainRule = css.match(/\.fallback-aurora i\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-  const animationStart = css.indexOf("@keyframes fallback-aurora-wave");
-  const animation = animationStart >= 0 ? css.slice(animationStart, animationStart + 1_900) : "";
-
-  expect(curtainRule).toContain("clip-path: polygon");
-  expect(curtainRule).toContain("linear-gradient(to bottom");
-  expect(curtainRule).toContain("repeating-linear-gradient");
-  expect(curtainRule).toContain("var(--aurora-accent)");
-  expect(curtainRule).toContain("filter: blur(.55px) drop-shadow");
-  expect(curtainRule).not.toContain("radial-gradient");
-  expect(curtainRule).toContain("translate3d");
-  expect(curtainRule).toContain("rotateX");
-  expect(curtainRule).toContain("fallback-aurora-wave");
-  expect(css.match(/\.fallback-aurora i:nth-child/g)?.length ?? 0, "curtains receive independent timing and depth variants").toBeGreaterThanOrEqual(3);
-  for (const phase of ["0%", "36%", "71%", "100%"] as const) expect(animation).toContain(phase);
-  expect(animation).toContain("opacity:");
-  expect(animation).toContain("scaleY(");
-  expect(css).not.toContain("fallback-aurora-breathe");
+  expect(css).toMatch(/@keyframes fallback-aurora-wave[\s\S]*?translate3d[\s\S]*?rotateY/);
   expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.fallback-aurora i\s*\{\s*animation:\s*none !important;/);
 });
 

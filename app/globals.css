@@ -268,8 +268,8 @@ button { font: inherit; }
 .fallback-scene { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, #233949 0%, #284554 var(--plot-horizon, 37%), #274858 calc(var(--plot-horizon, 37%) + 1%), #1c3849 100%); perspective: 800px; }
 .theme-light .fallback-scene { background: linear-gradient(180deg, #b8d1d4 0%, #a8c8ca var(--plot-horizon, 37%), #79a8ae calc(var(--plot-horizon, 37%) + 1%), #608e98 100%); }
 .fallback-horizon { position: absolute; z-index: 1; left: 0; right: 0; top: var(--plot-horizon, 37%); height: 1px; background: rgba(220,238,237,0.24); box-shadow: 0 0 26px rgba(220,238,237,0.14); }
-.fallback-celestial-reflection { position: absolute; z-index: 1; left: 43%; top: calc(var(--plot-horizon, 37%) + 1%); width: 14%; height: 45%; display: grid; justify-items: center; align-content: space-around; transform: perspective(300px) rotateX(48deg); opacity: .64; pointer-events: none; }
-.fallback-celestial-reflection i { display: block; height: 6px; width: calc(18% + var(--facet-index, 0) * 7%); min-width: 16px; background: #ffedaf; clip-path: polygon(8% 45%, 50% 0, 94% 38%, 71% 100%, 18% 84%); filter: drop-shadow(0 0 5px rgba(255,226,163,.68)); }
+.fallback-celestial-reflection { position: absolute; z-index: 2; left: 43%; top: calc(var(--plot-horizon, 37%) + 1%); width: 14%; height: 45%; display: grid; justify-items: center; align-content: space-around; transform: perspective(300px) rotateX(48deg); opacity: .64; pointer-events: none; }
+.fallback-celestial-reflection i { display: block; height: 5px; width: calc(18% + var(--facet-index, 0) * 7%); min-width: 16px; background: #ffedaf; clip-path: polygon(0 65%, 17% 32%, 28% 47%, 46% 18%, 60% 37%, 72% 33%, 85% 55%, 100% 48%, 89% 69%, 76% 59%, 66% 78%, 54% 60%, 44% 62%, 24% 92%, 13% 66%); filter: drop-shadow(0 0 3px rgba(255,226,163,.54)); }
 .fallback-celestial-reflection.moon i { background: #d7eaff; filter: drop-shadow(0 0 5px rgba(194,222,255,.62)); }
 .fallback-celestial-reflection i:nth-child(1){--facet-index:0}.fallback-celestial-reflection i:nth-child(2){--facet-index:1}.fallback-celestial-reflection i:nth-child(3){--facet-index:2}.fallback-celestial-reflection i:nth-child(4){--facet-index:3}.fallback-celestial-reflection i:nth-child(5){--facet-index:4}
 .fallback-grid { display: none; position: absolute; left: -24%; right: -24%; bottom: -34%; height: 97%; transform: rotateX(64deg); transform-origin: center top; }
@@ -290,7 +290,9 @@ button { font: inherit; }
 .fallback-ship .deck {
   inset: 12% 3% 20% 1%;
   clip-path: polygon(0 25%, 14% 3%, 61% 4%, 82% 19%, 100% 53%, 78% 83%, 58% 99%, 7% 95%, 0 79%);
-  background: var(--deck-paint);
+  background:
+    linear-gradient(90deg, transparent 0 12%, #d5c09e 13% 15%, transparent 16% 27%, #d5c09e 28% 30%, transparent 31%),
+    linear-gradient(172deg, #7e9195, var(--deck-paint) 70%);
 }
 .fallback-ship .bridge {
   left: 42%; top: 3%; width: 26%; height: 51%;
@@ -316,16 +318,30 @@ button { font: inherit; }
 }
 .ship-aviation-core .bridge { left: 54%; top: 56%; width: 20%; height: 27%; }
 .ship-support-core .bridge { left: 62%; }
+.ship-support-core .deck { background: linear-gradient(90deg, transparent 0 12%, #c19468 13% 26%, #61757b 27% 29%, #d2ac7c 30% 44%, transparent 45%) 0 54% / 100% 45% no-repeat, var(--deck-paint); }
 .ship-undersea-screen { width: 49px; height: 14px; }
-.ship-undersea-screen .hull { border-radius: 50%; clip-path: none; background: linear-gradient(#8fa8ab 0, #53727a 36%, #304956 83%); }
+.ship-undersea-screen .hull { border-radius: 22% 47% 46% 28% / 47%; clip-path: polygon(0 38%, 25% 16%, 69% 0, 90% 9%, 100% 32%, 99% 63%, 88% 87%, 69% 100%, 25% 80%, 0 62%); background: linear-gradient(174deg, #b2c1b5, #688c93 31%, #365660 66%, #263f4b); }
+.ship-undersea-screen::after { content: ""; position: absolute; left: 10%; top: 2%; width: 17%; height: 91%; background: linear-gradient(90deg, #52717c, #aec0b6); clip-path: polygon(0 0, 35% 8%, 100% 48%, 42% 96%, 4% 100%, 17% 52%); }
 .ship-undersea-screen .deck, .ship-undersea-screen .wake-port, .ship-undersea-screen .wake-starboard { display: none; }
 .ship-undersea-screen .bridge { width: 17%; top: 0; left: 54%; }
 [data-time="night"] .fallback-ship { --hull-paint: #708394; --deck-paint: #46566b; --bridge-paint: #adbdc5; --wake-paint: rgba(133, 169, 181, .47); }
-.fallback-aircraft { position: absolute; z-index: 3; width: 33px; height: 22px; opacity: .78; transform: rotate(-9deg); filter: drop-shadow(4px 6px 5px rgba(10,23,31,.28)); }
-.fallback-aircraft.wing { background: #c4d1cc; clip-path: polygon(0 47%, 37% 35%, 46% 0, 55% 0, 63% 35%, 100% 47%, 100% 57%, 59% 57%, 55% 100%, 45% 100%, 41% 57%, 0 57%); }
-.fallback-aircraft.rotor::before, .fallback-aircraft.rotor::after { content: ""; position: absolute; background: #c4d1cc; }
-.fallback-aircraft.rotor::before { left: 13px; top: 5px; width: 8px; height: 16px; border-radius: 45%; }
-.fallback-aircraft.rotor::after { left: 0; right: 0; top: 9px; height: 2px; }
+.fallback-aircraft { position: absolute; z-index: 3; width: 33px; height: 22px; opacity: .96; transform: rotate(-9deg); filter: drop-shadow(2px 3px 2px rgba(10,23,31,.3)); }
+.fallback-aircraft.wing {
+  background: radial-gradient(ellipse 14% 12% at 66% 49%, #496872 65%, transparent 75%),
+    linear-gradient(176deg, #e7c589 0 9%, #c1d0c5 11% 46%, #91acae 55%, #6d8489 84%, #dfb573 89%);
+  clip-path: polygon(0 35%, 9% 34%, 24% 43%, 40% 39%, 23% 4%, 31% 0, 59% 30%, 73% 39%, 90% 41%, 100% 50%, 90% 58%, 72% 61%, 57% 69%, 31% 100%, 23% 95%, 40% 59%, 24% 56%, 8% 67%, 0 65%, 9% 49%);
+}
+.fallback-aircraft.rotor::before, .fallback-aircraft.rotor::after { content: ""; position: absolute; }
+.fallback-aircraft.rotor::before {
+  inset: 20% 4% 17% 0; border-radius: 24%;
+  background: radial-gradient(ellipse 21% 40% at 75% 40%, #44646e 65%, transparent 73%), linear-gradient(174deg, #ddd8be, #90aba9 55%, #617d83);
+  clip-path: polygon(0 18%, 10% 15%, 19% 40%, 41% 42%, 53% 17%, 79% 12%, 98% 34%, 100% 62%, 83% 88%, 50% 85%, 38% 60%, 9% 59%, 0 69%);
+}
+.fallback-aircraft.rotor::after {
+  left: 26%; top: 2%; width: 53%; height: 96%;
+  background: linear-gradient(28deg, #daba85 0 13%, #4c6670 16% 83%, #daba85 87%);
+  clip-path: polygon(49% 0, 61% 1%, 56% 47%, 100% 74%, 94% 83%, 49% 55%, 4% 84%, 0 75%, 44% 46%);
+}
 .fallback-dream-halo { --dream-opacity: .22; --dream-view: 1; --dream-scale: 1.09; position: absolute; z-index: 0; display: block; margin: 0; padding: 0; pointer-events: none; color: #8ebbb3; opacity: calc(var(--dream-opacity) * var(--dream-view)); background: currentColor; filter: drop-shadow(0 0 2px color-mix(in srgb, currentColor 48%, transparent)) drop-shadow(0 0 5px color-mix(in srgb, currentColor 28%, transparent)); animation: dream-emission-breathe var(--dream-duration, 31s) ease-in-out var(--dream-delay, 0s) infinite; transform-origin: center; }
 .fallback-dream-halo.ship { width: 54px; height: 13px; transform: rotate(-12deg); clip-path: polygon(0 21%, 90% 0, 100% 74%, 78% 100%, 12% 90%); scale: var(--dream-scale); }
 .fallback-dream-halo.ship.aviation { width: 88px; height: 17px; }
@@ -344,6 +360,9 @@ button { font: inherit; }
 }
 .fallback-stars, .fallback-sea-life, .fallback-wildlife { display: none; position: absolute; inset: 0; overflow: hidden; }
 .fallback-stars { z-index: 0; isolation: isolate; }
+.fallback-night-wash { position: absolute; inset: 0; overflow: hidden; transform: scaleX(-1); pointer-events: none; }
+.fallback-night-wash > div { position: absolute; top: 50%; left: 50%; height: 428.57%; aspect-ratio: 4; background-size: 50% 100%; background-repeat: repeat-x; }
+.layer-air .fallback-night-wash, .layer-surface .fallback-night-wash { clip-path: inset(0 0 calc(100% - var(--plot-horizon, 37%))); }
 .fallback-warm-sky { position: absolute; inset: 0 0 calc(100% - var(--plot-horizon, 37%)); pointer-events: none; }
 .layer-stars .fallback-warm-sky { bottom: 0; }
 .layer-stars .fallback-scene { background: linear-gradient(148deg, transparent 0 43%, rgba(188,170,218,.12) 44% 47%, transparent 48%), linear-gradient(28deg, transparent 0 58%, rgba(121,200,198,.1) 59% 62%, transparent 63%), linear-gradient(155deg, #302d50 0%, #3d4364 42%, #604b62 69%, #31535e 100%); }
@@ -378,7 +397,7 @@ button { font: inherit; }
   width: 3.5px;
   height: 3.5px;
   color: #fff;
-  background: linear-gradient(135deg, currentColor 0 46%, color-mix(in srgb, currentColor 62%, white) 47% 67%, currentColor 68%);
+  background: radial-gradient(ellipse at 48% 48%, color-mix(in srgb, currentColor 78%, white) 0 19%, currentColor 40%, color-mix(in srgb, currentColor 54%, transparent) 67%, transparent 80%);
   clip-path: polygon(50% 0, 100% 46%, 62% 100%, 0 57%);
   filter:
     drop-shadow(0 0 1.25px color-mix(in srgb, currentColor 88%, transparent))
@@ -449,86 +468,81 @@ button { font: inherit; }
   min-width: 0;
   opacity: var(--aurora-opacity);
   color: var(--aurora-color);
-  background:
-    repeating-linear-gradient(94deg, transparent 0 1.7%, color-mix(in srgb, currentColor 30%, transparent) 2.15% 2.65%, transparent 3.1% 5.2%),
-    linear-gradient(116deg, transparent 7%, color-mix(in srgb, var(--aurora-accent) 20%, transparent) 43%, transparent 82%),
-    linear-gradient(to bottom, color-mix(in srgb, currentColor 42%, white) 0%, color-mix(in srgb, currentColor 24%, transparent) 58%, color-mix(in srgb, var(--aurora-lower-edge) 48%, transparent) 82%, transparent 100%);
-  clip-path: polygon(0 42%, 7% 28%, 15% 36%, 24% 20%, 33% 31%, 43% 16%, 53% 27%, 64% 13%, 75% 25%, 86% 17%, 100% 29%, 100% 35%, 86% 29%, 75% 43%, 64% 32%, 53% 48%, 43% 37%, 33% 51%, 24% 41%, 15% 54%, 7% 46%, 0 49%);
-  filter: blur(.55px) drop-shadow(0 0 3px color-mix(in srgb, currentColor 26%, transparent));
-  transform: translate3d(-1.2%, -.5%, var(--aurora-depth)) rotateX(-18deg) rotateY(var(--aurora-tilt)) rotateZ(-.7deg) skewY(-.5deg) scaleY(.98);
-  transform-origin: 50% 28%;
-  transform-style: preserve-3d;
-  animation: fallback-aurora-wave var(--aurora-duration) cubic-bezier(.45, .02, .36, .98) var(--aurora-phase) infinite alternate;
+  filter: blur(.25px) drop-shadow(0 0 3px color-mix(in srgb, currentColor 26%, transparent));
+  transform-origin: 50% 42%;
+  animation: fallback-aurora-wave var(--aurora-duration) ease-in-out var(--aurora-phase) infinite alternate;
 }
-.fallback-aurora i::before,
-.fallback-aurora i::after { content: ""; position: absolute; inset: 0; clip-path: inherit; }
-.fallback-aurora i::before {
-  background: repeating-linear-gradient(88deg, transparent 0 2.8%, color-mix(in srgb, currentColor 34%, transparent) 3.2% 3.65%, transparent 4.1% 7.4%);
-  opacity: .34;
-  transform: translate3d(1.1%, 4%, -18px) rotateY(-3deg) scale(.98, 1.08);
-  filter: blur(.8px);
-}
-.fallback-aurora i::after {
-  background: repeating-linear-gradient(97deg, transparent 0 3.5%, color-mix(in srgb, currentColor 24%, white) 3.9% 4.3%, transparent 4.7% 8.6%), linear-gradient(108deg, transparent 18%, color-mix(in srgb, var(--aurora-accent) 42%, transparent) 53%, transparent 84%);
-  opacity: .28;
-  transform: translate3d(-1.6%, 1%, 19px) rotateY(4deg) scale(.96, 1.03);
-  filter: blur(.45px);
-}
+.fallback-aurora canvas { display: block; width: 100%; height: 100%; }
 .fallback-aurora i:nth-child(3n + 2) { --aurora-shift-x: -2.5%; --aurora-shift-y: 1.5%; --aurora-mid-x: -1%; --aurora-mid-y: .8%; --aurora-late-x: -1.7%; --aurora-late-y: 1.1%; margin-top: 3.5%; }
 .fallback-aurora i:nth-child(3n) { --aurora-shift-x: 1.8%; --aurora-shift-y: -1.2%; --aurora-mid-x: .7%; --aurora-mid-y: -.5%; --aurora-late-x: 1.2%; --aurora-late-y: -.8%; margin-top: -2.5%; }
 .fallback-aurora i:nth-child(4n) { margin-left: -4%; }
 @keyframes fallback-aurora-wave {
-  0% { opacity: calc(var(--aurora-opacity) * .91); transform: translate3d(-1.2%, -.5%, var(--aurora-depth)) rotateX(-18deg) rotateY(var(--aurora-tilt)) rotateZ(-.7deg) skewY(-.5deg) scaleY(.97); clip-path: polygon(0 42%, 7% 28%, 15% 36%, 24% 20%, 33% 31%, 43% 16%, 53% 27%, 64% 13%, 75% 25%, 86% 17%, 100% 29%, 100% 35%, 86% 29%, 75% 43%, 64% 32%, 53% 48%, 43% 37%, 33% 51%, 24% 41%, 15% 54%, 7% 46%, 0 49%); }
-  36% { opacity: calc(var(--aurora-opacity) * .98); transform: translate3d(var(--aurora-mid-x), var(--aurora-mid-y), var(--aurora-depth)) rotateX(-12deg) rotateY(var(--aurora-tilt)) rotateZ(.5deg) skewY(.8deg) scaleY(1.04); clip-path: polygon(0 37%, 7% 42%, 15% 27%, 24% 35%, 33% 19%, 43% 30%, 53% 14%, 64% 26%, 75% 16%, 86% 31%, 100% 20%, 100% 27%, 86% 48%, 75% 35%, 64% 46%, 53% 33%, 43% 51%, 33% 39%, 24% 54%, 15% 45%, 7% 58%, 0 44%); }
-  71% { opacity: calc(var(--aurora-opacity) * .94); transform: translate3d(var(--aurora-late-x), var(--aurora-late-y), var(--aurora-depth)) rotateX(-22deg) rotateY(var(--aurora-tilt)) rotateZ(-.4deg) skewY(-.9deg) scaleY(.99); clip-path: polygon(0 45%, 7% 25%, 15% 33%, 24% 17%, 33% 36%, 43% 22%, 53% 39%, 64% 18%, 75% 30%, 86% 21%, 100% 34%, 100% 41%, 86% 37%, 75% 50%, 64% 38%, 53% 57%, 43% 42%, 33% 55%, 24% 37%, 15% 51%, 7% 43%, 0 52%); }
-  100% { opacity: var(--aurora-opacity); transform: translate3d(var(--aurora-shift-x), var(--aurora-shift-y), var(--aurora-depth)) rotateX(-15deg) rotateY(var(--aurora-tilt)) rotateZ(.8deg) skewY(.6deg) scaleY(1.03); clip-path: polygon(0 35%, 7% 39%, 15% 23%, 24% 43%, 33% 28%, 43% 41%, 53% 20%, 64% 36%, 75% 22%, 86% 38%, 100% 26%, 100% 33%, 86% 55%, 75% 42%, 64% 58%, 53% 39%, 43% 61%, 33% 47%, 24% 59%, 15% 43%, 7% 55%, 0 42%); }
+  0% { transform: translate3d(-1.2%, -.5%, var(--aurora-depth)) rotateX(-14deg) rotateY(var(--aurora-tilt)) skewY(-.7deg) scaleY(.98); }
+  55% { transform: translate3d(var(--aurora-mid-x), var(--aurora-mid-y), var(--aurora-depth)) rotateX(-9deg) rotateY(var(--aurora-tilt)) skewY(.8deg) scaleY(1.07); }
+  100% { transform: translate3d(var(--aurora-shift-x), var(--aurora-shift-y), var(--aurora-depth)) rotateX(-16deg) rotateY(var(--aurora-tilt)) skewY(-.3deg) scaleY(1.02); }
 }
+.layer-subsurface .fallback-scene {
+  background: radial-gradient(ellipse at 50% -18%, rgba(126,180,179,.28), transparent 61%),
+    linear-gradient(180deg, #365e6b 0%, #234954 47%, #112e3b 100%);
+}
+.layer-subsurface .fallback-clouds, .layer-subsurface .fallback-fog,
+.layer-subsurface .ice-floe, .layer-subsurface .fallback-horizon,
+.layer-subsurface .fallback-waves, .layer-subsurface .fallback-lightning { display: none; }
 .fallback-clouds, .fallback-fog { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.fallback-clouds {
+  --cloud-crown: #f7f2df;
+  --cloud-body: #d5dce0;
+  --cloud-shadow: #92a6b5;
+}
+[data-time="dawn"] .fallback-clouds { --cloud-crown: #ffe1be; --cloud-body: #e9bfd0; --cloud-shadow: #a09ab5; }
+[data-time="dusk"] .fallback-clouds { --cloud-crown: #ffc795; --cloud-body: #d4a2b3; --cloud-shadow: #887f9d; }
+[data-time="night"] .fallback-clouds { --cloud-crown: #b7c7d4; --cloud-body: #8497aa; --cloud-shadow: #566f82; }
 .fallback-clouds i {
   --cloud-duration: 52s;
   --cloud-drift-x: 7%;
   --cloud-phase: 0s;
+  /* Eight projections of the same density fields used for WebGL. The first
+     two atlas rows hold extinction; the last two hold the local lighting. */
+  --bank-x: 0%;
+  --bank-y: 0%;
+  --bank-light-y: 66.6667%;
   position: absolute;
   min-width: 48px;
   min-height: 18px;
-  background:
-    linear-gradient(153deg, rgba(255,255,255,.24) 0 24%, transparent 25% 100%),
-    linear-gradient(24deg, rgba(70,91,101,.15) 0 31%, transparent 32% 100%),
-    rgba(205,218,222,.94);
-  clip-path: polygon(0 60%, 7% 39%, 18% 36%, 27% 17%, 40% 7%, 52% 20%, 64% 12%, 75% 26%, 89% 30%, 100% 55%, 94% 79%, 77% 91%, 58% 86%, 43% 96%, 24% 88%, 8% 81%);
-  transform-origin: 50% 64%;
+  background: var(--cloud-shadow);
+  mask: url("./art/cloud-bank-masks.png") var(--bank-x) var(--bank-y) / 400% 400% no-repeat;
+  transform-origin: 45% 64%;
   animation: fallback-cloud-breathe var(--cloud-duration) cubic-bezier(.45, 0, .35, 1) var(--cloud-phase) infinite alternate;
 }
-.fallback-clouds i::before { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 0 22%, rgba(255,255,255,.3) 23% 45%, transparent 46% 100%); clip-path: polygon(0 60%, 28% 17%, 52% 20%, 75% 26%, 100% 55%, 77% 91%, 43% 96%); }
-.fallback-clouds i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(205deg, transparent 0 49%, rgba(54,75,87,.18) 50% 100%); clip-path: polygon(0 60%, 18% 36%, 40% 7%, 64% 12%, 89% 30%, 100% 55%, 94% 79%, 58% 86%, 24% 88%); }
+.fallback-clouds i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, var(--cloud-crown) 25%, color-mix(in srgb, var(--cloud-crown) 75%, var(--cloud-body)) 86%);
+  mask: url("./art/cloud-bank-masks.png") var(--bank-x) var(--bank-light-y) / 400% 400% no-repeat;
+}
+.fallback-clouds i:nth-child(4n + 2) { --bank-x: 33.3333%; }
+.fallback-clouds i:nth-child(4n + 3) { --bank-x: 66.6667%; }
+.fallback-clouds i:nth-child(4n) { --bank-x: 100%; }
+.fallback-clouds i:nth-child(8n + 5), .fallback-clouds i:nth-child(8n + 6),
+.fallback-clouds i:nth-child(8n + 7), .fallback-clouds i:nth-child(8n) { --bank-y: 33.3333%; --bank-light-y: 100%; }
 .fallback-clouds.altocumulus i { min-height: 12px; }
-.fallback-clouds.stratocumulus i { background-color: rgba(185,202,207,.96); }
-.fallback-clouds.stratus i, .fallback-clouds.nimbostratus i { min-height: 24px; clip-path: polygon(0 36%, 12% 22%, 27% 27%, 42% 14%, 58% 23%, 73% 16%, 88% 25%, 100% 38%, 97% 72%, 82% 81%, 64% 75%, 47% 88%, 29% 78%, 13% 86%, 0 75%); animation-name: fallback-cloud-layer-breathe; }
-.fallback-clouds.nimbostratus i { background-color: rgba(134,154,164,.98); }
-.fallback-clouds.cumulonimbus i { min-height: 62px; background-color: rgba(139,155,167,.98); clip-path: polygon(0 71%, 12% 52%, 26% 49%, 32% 24%, 44% 5%, 57% 9%, 67% 28%, 72% 49%, 88% 54%, 100% 72%, 92% 91%, 70% 87%, 51% 96%, 31% 88%, 10% 92%); animation-name: fallback-cloud-tower-breathe; }
+.fallback-clouds.stratus i, .fallback-clouds.nimbostratus i { min-height: 24px; scale: 1.26 .78; }
+.fallback-clouds.cumulonimbus i { min-height: 62px; scale: 1.15 1.21; }
+.fallback-clouds.nimbostratus i, .fallback-clouds.cumulonimbus i { filter: saturate(.78) brightness(.87); }
 .fallback-clouds.nimbostratus,
 .fallback-clouds.cumulonimbus { background: linear-gradient(180deg, transparent 0 31%, rgba(77,101,114,.06) 55%, rgba(119,143,153,.12) 100%); }
 .fallback-fog i { position: absolute; height: 10%; min-height: 28px; border-radius: 50%; background: linear-gradient(180deg, transparent, rgba(184,204,207,.66) 42%, rgba(142,169,178,.5) 66%, transparent); clip-path: polygon(0 31%, 12% 18%, 29% 28%, 43% 11%, 58% 25%, 76% 16%, 100% 35%, 95% 74%, 72% 83%, 54% 69%, 31% 87%, 9% 73%); filter: blur(4px); animation: fallback-fog-drift 56s ease-in-out infinite alternate; }
 .fallback-fog.haze i { filter: blur(7px); }
 .fallback-fog.fog i, .fallback-fog.dense-fog i { filter: blur(10px); }
 @keyframes fallback-cloud-breathe {
-  0% { transform: translate3d(0, 0, 0) scale(1, .985); }
-  37% { transform: translate3d(calc(var(--cloud-drift-x) * .34), -.35%, 0) scale(1.018, 1.025); clip-path: polygon(0 55%, 7% 44%, 18% 30%, 27% 22%, 40% 4%, 52% 24%, 64% 8%, 75% 31%, 89% 25%, 100% 59%, 94% 75%, 77% 95%, 58% 82%, 43% 92%, 24% 91%, 8% 77%); }
-  71% { transform: translate3d(calc(var(--cloud-drift-x) * .69), .2%, 0) scale(.994, 1.012); clip-path: polygon(0 62%, 7% 35%, 18% 40%, 27% 13%, 40% 11%, 52% 16%, 64% 17%, 75% 21%, 89% 34%, 100% 51%, 94% 84%, 77% 87%, 58% 91%, 43% 98%, 24% 84%, 8% 85%); }
-  100% { transform: translate3d(var(--cloud-drift-x), -.18%, 0) scale(1.026, 1.038); }
-}
-@keyframes fallback-cloud-layer-breathe {
-  0% { transform: translate3d(0, 0, 0) scale(1, .98); clip-path: polygon(0 36%, 12% 22%, 27% 27%, 42% 14%, 58% 23%, 73% 16%, 88% 25%, 100% 38%, 97% 72%, 82% 81%, 64% 75%, 47% 88%, 29% 78%, 13% 86%, 0 75%); }
-  42% { transform: translate3d(calc(var(--cloud-drift-x) * .42), -.12%, 0) scale(1.016, 1.025); clip-path: polygon(0 32%, 12% 26%, 27% 21%, 42% 19%, 58% 17%, 73% 22%, 88% 20%, 100% 41%, 97% 68%, 82% 84%, 64% 71%, 47% 91%, 29% 74%, 13% 89%, 0 71%); }
-  100% { transform: translate3d(var(--cloud-drift-x), .14%, 0) scale(1.024, 1.035); clip-path: polygon(0 40%, 12% 18%, 27% 30%, 42% 11%, 58% 26%, 73% 13%, 88% 29%, 100% 34%, 97% 76%, 82% 77%, 64% 80%, 47% 84%, 29% 82%, 13% 82%, 0 78%); }
-}
-@keyframes fallback-cloud-tower-breathe {
-  0% { transform: translate3d(0, 0, 0) scale(1, .98); clip-path: polygon(0 71%, 12% 52%, 26% 49%, 32% 24%, 44% 5%, 57% 9%, 67% 28%, 72% 49%, 88% 54%, 100% 72%, 92% 91%, 70% 87%, 51% 96%, 31% 88%, 10% 92%); }
-  45% { transform: translate3d(calc(var(--cloud-drift-x) * .45), -.4%, 0) scale(1.025, 1.045); clip-path: polygon(0 73%, 12% 48%, 26% 53%, 32% 20%, 44% 2%, 57% 13%, 67% 24%, 72% 53%, 88% 50%, 100% 75%, 92% 88%, 70% 91%, 51% 93%, 31% 92%, 10% 88%); }
-  100% { transform: translate3d(var(--cloud-drift-x), .2%, 0) scale(.99, 1.025); clip-path: polygon(0 68%, 12% 56%, 26% 45%, 32% 28%, 44% 8%, 57% 5%, 67% 32%, 72% 45%, 88% 58%, 100% 69%, 92% 94%, 70% 84%, 51% 98%, 31% 84%, 10% 95%); }
+  from { transform: translate3d(0, 0, 0) scale(1, .985); }
+  48% { transform: translate3d(calc(var(--cloud-drift-x) * .44), -.22%, 0) scale(1.012, 1.024); }
+  to { transform: translate3d(var(--cloud-drift-x), -.18%, 0) scale(1.026, 1.038); }
 }
 @keyframes fallback-fog-drift { to { translate: 14% 1.5%; } }
-.layer-stars .fallback-horizon, .layer-stars .fallback-grid, .layer-stars .fallback-ship, .layer-stars .fallback-aircraft, .layer-stars .fallback-dream-halo, .layer-stars .fallback-contact, .layer-stars .fallback-weather, .layer-stars .ice-floe {
+.layer-stars .fallback-horizon, .layer-stars .fallback-grid, .layer-stars .fallback-ship, .layer-stars .fallback-aircraft, .layer-stars .fallback-dream-halo, .layer-stars .fallback-contact, .layer-stars .fallback-weather, .layer-stars .fallback-waves, .layer-stars .ice-floe { display: none; }
+.ice-floe {
   position: absolute; z-index: 3; width: 70px; height: 25px;
   clip-path: polygon(5% 28%, 34% 3%, 72% 5%, 96% 26%, 100% 57%, 76% 92%, 42% 100%, 8% 78%);
   background: linear-gradient(113deg, #548995, #80b9bf 53%, #477584);
@@ -1617,16 +1631,27 @@ details:not([open]) > .legend-items { display: none; }
 .credits-grid p, .credits-dialog > p { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .credit-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .credit-links a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font: 700 11px var(--font-data); letter-spacing: .06em; text-decoration: none; }
-.fallback-waves { position: absolute; z-index: 1; inset: calc(var(--plot-horizon, 37%) + 6%) -24% -24%; opacity: .52; transform: rotate(var(--wave-heading)); background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(212,240,232,.18) 22px, transparent 24px 43px); mask-image: repeating-linear-gradient(104deg, transparent 0, #000 7%, #000 12%, transparent 18%, #000 24%, transparent 29%); clip-path: polygon(0 4%, 8% 0, 16% 6%, 25% 1%, 35% 8%, 46% 2%, 58% 9%, 69% 3%, 81% 10%, 91% 4%, 100% 8%, 100% 100%, 0 100%); animation: wave-drift var(--wave-duration, 7s) linear infinite; }
-.fallback-waves.rain, .fallback-waves.snow { animation-duration: 4.6s; opacity: .56; }
-.fallback-waves.storm { animation-duration: 2.7s; opacity: .68; }
-.fallback-waves i { position: absolute; left: -5%; right: -5%; height: 17%; border-top: 3px solid rgba(242,250,247,calc(.08 + var(--whitecap-opacity) * .72)); clip-path: polygon(0 42%, 8% 25%, 17% 58%, 27% 16%, 38% 67%, 49% 21%, 61% 61%, 72% 13%, 84% 55%, 94% 18%, 100% 44%, 100% 74%, 91% 47%, 82% 82%, 69% 40%, 58% 89%, 46% 43%, 34% 86%, 21% 46%, 10% 78%, 0 59%); filter: drop-shadow(0 2px 3px rgba(237,248,245,.22)); animation: wave-lip calc(var(--wave-duration, 7s) * 1.22) linear infinite; }
-.fallback-waves i:nth-child(1) { top: 9%; }
-.fallback-waves i:nth-child(2) { top: 38%; animation-delay: -2.1s; }
-.fallback-waves i:nth-child(3) { top: 69%; animation-delay: -4.2s; }
+.fallback-waves {
+  --water-cast: rgba(17, 88, 117, .25);
+  --water-haze: rgba(148, 186, 187, .72);
+  position: absolute; z-index: 1; inset: var(--plot-horizon, 37%) -8px -2px;
+  overflow: hidden; pointer-events: none; background-color: #1e536b;
+  animation: wave-drift var(--wave-duration, 7s) ease-in-out infinite alternate;
+}
+.fallback-waves::before {
+  content: ""; position: absolute; inset: -75% -32%;
+  background: linear-gradient(var(--water-cast), var(--water-cast)), url("./art/painted-swells.webp") center / min(84vw, 740px) auto repeat;
+  transform: perspective(270vh) rotateX(48deg) scale(1.30); transform-origin: center 52%;
+}
+.fallback-waves::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--water-haze), transparent 35%); }
+[data-time="dawn"] .fallback-waves { --water-cast: rgba(107, 96, 123, .42); --water-haze: rgba(205, 168, 153, .82); }
+[data-time="dusk"] .fallback-waves { --water-cast: rgba(107, 84, 118, .48); --water-haze: rgba(201, 153, 143, .83); }
+[data-time="night"] .fallback-waves { --water-cast: rgba(13, 25, 48, .62); --water-haze: rgba(43, 55, 78, .80); }
+.layer-air .fallback-waves::before { background-size: auto, min(54vw, 520px) auto; transform: perspective(270vh) rotateX(24deg) scale(1.10); }
+.fallback-waves.rain, .fallback-waves.snow { animation-duration: 4.6s; }
+.fallback-waves.storm { animation-duration: 2.7s; }
 .fallback-lightning { position: absolute; left: 72%; top: 16%; width: 5px; height: 98px; opacity: .58; background: #bdb4cf; clip-path: polygon(45% 0,100% 0,58% 42%,100% 42%,0 100%,35% 52%,0 52%); }
-@keyframes wave-drift { to { background-position: 0 -64px; } }
-@keyframes wave-lip { to { translate: 0 -44px; } }
+@keyframes wave-drift { from { translate: -4px 0; } to { translate: 4px 0; } }
 
 @media (min-width: 761px) {
   .workspace {

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createStarfieldPlan, STARFIELD_LIMITS } from "../../app/starfield";
 import { matchNativeStarComponent, projectNativeStarFootprints } from "../helpers/starfield-native-footprint";
 import { createStarPlacements } from "../../app/viewModel";
-import { captureStarfieldPixels, measureStarfieldPixels, type StarfieldPixelMetrics } from "./starfieldPixels";
+import { capturePresentedStarCanvas, captureStarfieldPixels, measureStarfieldPixels, type StarfieldPixelMetrics } from "./starfieldPixels";
 import {
   referenceFieldCount, referenceFieldPinpoints, referenceProjectedArea, STARFIELD_DENSITY_REFERENCE,
 } from "../helpers/starfield-density";
@@ -51,6 +51,53 @@ async function waitForStablePaint(page: Page) {
   await page.evaluate(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   }));
+}
+
+async function waitForBackgroundPaint(page: Page) {
+  await page.locator(".fallback-night-wash > div").evaluate(async node => {
+    const match = getComputedStyle(node).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/);
+    if (!match) throw new Error("Expected the night painting at this sightline");
+    const image = new Image();
+    image.src = match[1];
+    await image.decode();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+}
+
+/** Reproduce the same reduced-motion scene and camera while omitting only
+ * the GPU batch carrying the native star facets. This is a test-page hook.
+ * It leaves the actual rendered frame and independent halo geometry intact. */
+async function captureStarBackdrops(page: Page) {
+  const reference = await page.context().newPage();
+  try {
+    await reference.addInitScript(() => {
+      const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+      WebGL2RenderingContext.prototype.drawArraysInstanced = function (mode, first, count, instances) {
+        const program = this.getParameter(this.CURRENT_PROGRAM) as WebGLProgram | null;
+        if (program && this.getAttribLocation(program, "aFacetHalo") !== -1) {
+          (this.canvas as HTMLCanvasElement).dataset.starBatchOmitted = "true";
+          return;
+        }
+        draw.call(this, mode, first, count, instances);
+      };
+    });
+    await installDeterministicVisualEntropy(reference);
+    await openSession(reference);
+    await openVisualizationOnCompactView(reference);
+    await reference.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
+    const plot = await openStars(reference);
+    const canvas = reference.locator(".battlefield-canvas > canvas");
+    await expect(plot).toHaveAttribute("data-rendered-layer", "stars");
+    await expect(canvas).toHaveAttribute("data-star-batch-omitted", "true");
+    await waitForBackgroundPaint(reference);
+    const stars = await capturePresentedStarCanvas(reference, canvas);
+    await selectPlotLayer(reference, "sky");
+    await expect(reference.locator(".battlefield-canvas")).toHaveAttribute("data-rendered-layer", "sky");
+    await waitForBackgroundPaint(reference);
+    return { stars, sky: await capturePresentedStarCanvas(reference, canvas) };
+  } finally {
+    await reference.close();
+  }
 }
 
 async function readStarfieldCaptureEnvironment(canvas: Locator) {
@@ -142,9 +189,8 @@ function expectRenderedComposition(
     ? compact ? 300 : 650
     : compact ? 900 : 3_000);
   if (requireColorEvidence) {
-    // Stars view has no aurora or atmospheric color field, so this comparison
-    // isolates the canopy itself. Sky's gradient and aurora are intentionally
-    // excluded from this chroma contract below.
+    // Tiny high-contrast components distinguish individual glints from the
+    // continuous painted background. Aurora appears only in the Sky samples.
     expect(metrics.white).toBeGreaterThan(metrics.colorful * 0.82);
     expect(metrics.colorful).toBeGreaterThan(compact ? 700 : 2_000);
     expect(metrics.cool).toBeGreaterThan(compact ? 500 : 1_400);
@@ -238,8 +284,10 @@ function exactWhiteDominantModelComposition(seed: number) {
 }
 
 test("actual Stars and Sky pixels form a white-dominant crystalline canopy with restrained color accents", async ({ page }, testInfo) => {
+  test.setTimeout(90_000); // The matched background opens a second full WebGL scene on software-rendered CI.
   // Pixel thresholds need a reproducible composition. A separate test below
   // retains native cryptographic entropy and proves that fresh sessions differ.
+  const { stars: background, sky: skyBackground } = await captureStarBackdrops(page);
   await installDeterministicVisualEntropy(page);
   await openSession(page);
   await openVisualizationOnCompactView(page);
@@ -276,6 +324,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
     contentType: "application/json",
   });
 
+  await waitForBackgroundPaint(page);
   await waitForStablePaint(page);
   const environmentBefore = await readStarfieldCaptureEnvironment(canvas);
   await waitForStablePaint(page);
@@ -292,9 +341,10 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   expect(Math.abs(environmentAfter.backingHeight
     - environmentAfter.cssHeight * environmentAfter.devicePixelRatio)).toBeLessThanOrEqual(1);
 
-  const darkCapture = await captureStarfieldPixels(page, canvas, { retainLargeComponents: true });
+  await testInfo.attach("starfield-dark-background.png", { body: Buffer.from(background, "base64"), contentType: "image/png" });
+  const darkCapture = await captureStarfieldPixels(page, canvas, { retainLargeComponents: true, background });
   await waitForStablePaint(page);
-  const repeatedDarkCapture = await captureStarfieldPixels(page, canvas);
+  const repeatedDarkCapture = await captureStarfieldPixels(page, canvas, { background });
   const darkMetrics = darkCapture.metrics;
   await testInfo.attach("starfield-dark-canvas.png", {
     body: Buffer.from(darkCapture.base64, "base64"),
@@ -318,7 +368,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
     contentType: "application/json",
   });
   expect(repeatedDarkCapture.metrics).toEqual(darkCapture.metrics);
-  expect(repeatedDarkCapture.base64).toBe(darkCapture.base64);
+  expect(repeatedDarkCapture.base64 === darkCapture.base64, "reduced-motion frames must be byte-identical").toBe(true);
   const oversized = darkCapture.largeComponents.filter((pixels) => (
     referenceProjectedArea(pixels.length, darkMetrics.height) > (compact ? 260 : 520)
   ));
@@ -333,6 +383,8 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   }).stars, darkMetrics.width, darkMetrics.height);
   const nativeProofs = oversized.map((pixels) => ({
     area: pixels.length,
+    x: Math.round(pixels.reduce((sum, index) => sum + index % darkMetrics.width, 0) / pixels.length),
+    y: Math.round(pixels.reduce((sum, index) => sum + Math.floor(index / darkMetrics.width), 0) / pixels.length),
     native: matchNativeStarComponent(pixels, darkMetrics.width, darkMetrics.height, footprints),
   }));
   await testInfo.attach("starfield-native-component-proof.json", {
@@ -374,7 +426,8 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   await selectPlotLayer(page, "sky");
   const skyPlot = page.locator(".battlefield-canvas.layer-sky");
   await expect(skyPlot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
-  const skyMetrics = await measureStarfieldPixels(page, skyPlot.locator(":scope > canvas"));
+  await waitForBackgroundPaint(page);
+  const { metrics: skyMetrics } = await captureStarfieldPixels(page, skyPlot.locator(":scope > canvas"), { background: skyBackground });
   await testInfo.attach("starfield-sky-pixel-metrics.json", {
     body: JSON.stringify(skyMetrics, null, 2),
     contentType: "application/json",
