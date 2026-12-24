@@ -35,7 +35,7 @@ export default function CelestialHud({
   const turnInstruction = turnMagnitude <= 3
     ? "ON CURRENT BEARING"
     : `TURN ${relativeBearing > 0 ? "RIGHT" : "LEFT"} ${turnMagnitude}°`;
-  const clock = time === "dawn" ? "06:00" : time === "day" ? "13:00" : time === "dusk" ? "18:00" : "23:00";
+  const clock = celestial.clock ?? (time === "dawn" ? "06:00" : time === "day" ? "13:00" : time === "dusk" ? "18:00" : "23:00");
   const observerText = `${Math.abs(celestial.observer.latitude)}°${celestial.observer.latitude < 0 ? "S" : "N"}, ${Math.abs(celestial.observer.longitude)}°${celestial.observer.longitude < 0 ? "W" : "E"}`;
   const illumination = bodyKind === "moon" ? `; ${Math.round(celestial.moon.illumination * 100)} percent illuminated` : "";
   const description = `${bodyLabel} altitude ${Math.round(activeBody.altitude)} degrees; azimuth ${Math.round(activeBody.azimuth)} degrees ${compassPoint(activeBody.azimuth)}; ${activeBody.aboveHorizon ? "above" : "below"} the horizon${illumination}. ${opticalAppearance}. ${scenarioDate} at ${clock} local time. Observer ${observerText}.${activeBody.aboveHorizon ? "" : ` ${turnInstruction}.`}`;

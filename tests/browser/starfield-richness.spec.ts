@@ -59,12 +59,15 @@ test("every generated Stars canopy stays visibly dense in daylight, night, rain 
       await expect(plot).toHaveAttribute("data-precipitation-presentation", "none");
     }
     seeds.add((await plot.getAttribute("data-starfield-seed"))!);
+    const complexes=Number(await plot.getAttribute("data-starfield-nebulae"));
+    expect(complexes).toBeGreaterThanOrEqual(12);
+    expect(complexes).toBeLessThanOrEqual(30);
     for (const time of ["night", "day"] as const) {
       await page.locator(".time-control").getByRole("button", { name: time, exact: true }).click();
       await expect(plot).toHaveAttribute("data-time", time);
       await expect(plot).toHaveAttribute("data-webgl", "ready", { timeout: 15_000 });
       await expect(plot).toHaveAttribute("data-starfield-stars", "15360");
-      await expect(plot).toHaveAttribute("data-starfield-nebulae", "16");
+      await expect(plot).toHaveAttribute("data-starfield-nebulae", String(complexes));
       await expect(plot).toHaveAttribute("data-starfield-meshes", "1");
       const canvas = plot.locator(":scope > canvas");
       const capture = await captureStarfieldPixels(page, canvas);

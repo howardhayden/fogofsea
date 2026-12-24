@@ -8,9 +8,12 @@ const impactCount=14;
 // One body radius is the unit of length in all three passes. The camera
 // stays at the canopy centre, so a turn never changes the body's phase.
 const shared=/* glsl */`
-  uniform vec3 sunward, observer, dye, variation;
+  uniform vec3 sunward, observer, dye, variation, irradiance;
   uniform float bodyClock, visibility, spinRate, ringRate, stellarSlope;
-  uniform vec4 ringProfile, eclipseA, eclipseB, climate;
+  uniform vec4 ringProfile, eclipseA, eclipseB, oceanShade, lunarShade, climate;
+  uniform vec4 beltPole, externalProfile;
+  uniform vec3 epochPhase;
+  uniform vec2 framePhase;
   varying vec3 localPoint;
   // Trace from a surface point towards the star. An occluder smaller
   // than the stellar disc can cast a partial shadow even on the axis.
@@ -26,22 +29,44 @@ const shared=/* glsl */`
     float partial=1.-smoothstep(abs(other.w-disc),other.w+disc,separation);
     return 1.-cover*cover*partial;
   }
-  float transmission(vec3 point){
-    return directLight(point,eclipseA)*directLight(point,eclipseB);
-  }
   // Fit the profile to this system's allowed annulus. All three passes
   // use exactly the same radial coordinate and open lanes, even though
   // orbital speed depends on the actual distance to the planet.
   float laneRadius(float radius){return 1.17+(radius-1.17)*ringProfile.x;}
-  float dust(float radius){
-    float r=laneRadius(radius);
+  float opticalDepth(float radius,vec4 band){
+    float r=1.17+(radius-1.17)*band.x;
     float veil=smoothstep(1.17,1.36,r)*(1.-smoothstep(1.41,1.51,r));
     float core=smoothstep(1.35,1.39,r)*(1.-smoothstep(1.73,1.79,r));
-    float gap=smoothstep(ringProfile.z,ringProfile.z+.017,abs(r-ringProfile.y));
-    gap*=smoothstep(.004,.017,abs(r-ringProfile.w));
+    float gap=smoothstep(band.z,band.z+.017,abs(r-band.y));
+    gap*=smoothstep(.004,.017,abs(r-band.w));
     float edge=smoothstep(1.79,1.84,r)*(1.-smoothstep(1.84,1.88,r));
     float ice=1.-smoothstep(.0,.012,abs(r-1.92));
     return gap*(.17*veil+core*(.48+.27*smoothstep(1.45,1.53,r)))+.38*edge+.36*ice;
+  }
+  float dust(float radius){return opticalDepth(radius,ringProfile);}
+  // For moons in the planet's penumbra, intersect the ray with the
+  // tilted equator in units of the primary radius. Integrate the
+  // projected photosphere with three taps across the annular lanes.
+  float ringLight(vec3 point){
+    if(beltPole.w<=0.)return 1.;
+    float cosTilt=dot(beltPole.xyz,sunward);
+    if(abs(cosTilt)<.0001)return 1.;
+    vec3 toHost=(eclipseA.xyz-point)/eclipseA.w;
+    float t=dot(toHost,beltPole.xyz)/cosTilt;
+    if(t<=0.)return 1.;
+    vec3 radial=t*sunward-toHost;
+    float r=length(radial);
+    if(r<1.e-5)return 1.;
+    float skew=dot(radial,sunward)/(r*cosTilt);
+    float spread=.66*t*stellarSlope*sqrt(1.+skew*skew);
+    if(r-spread>beltPole.w || r+spread<1.17)return 1.;
+    float opacity=.5*opticalDepth(r,externalProfile)+
+      .25*(opticalDepth(r-spread,externalProfile)+opticalDepth(r+spread,externalProfile));
+    return 1.-opacity;
+  }
+  float transmission(vec3 point){
+    return directLight(point,eclipseA)*directLight(point,eclipseB)*
+      directLight(point,oceanShade)*directLight(point,lunarShade)*ringLight(point);
   }
   vec4 pigment(vec3 rgb, float alpha){
     return sRGBTransferOETF(vec4(max(rgb,vec3(.004)),clamp(visibility*alpha,0.,1.)));
@@ -52,7 +77,8 @@ const globeVertex=/* glsl */`
   varying vec3 localPoint;
   flat varying vec3 facet;
   uniform float spinRate,bodyClock;
-  uniform vec3 variation;
+  uniform vec3 variation,epochPhase;
+  uniform vec2 framePhase;
   uniform vec4 winds;
   flat varying vec2 spinPhase;
   flat varying vec2 windPhase;
@@ -61,8 +87,8 @@ const globeVertex=/* glsl */`
     facet=normal;
     // Both phases are constant over the draw. Computing them here avoids
     // repeating trigonometry for every sample of a magnified planet.
-    float turn=spinRate*bodyClock+6.2831853*(variation.x-.5);
-    float drift=bodyClock*winds.y;
+    float turn=epochPhase.x-framePhase.x+spinRate*bodyClock+6.2831853*(variation.x-.5);
+    float drift=epochPhase.y+bodyClock*winds.y;
     spinPhase=vec2(cos(turn),sin(turn));
     windPhase=vec2(cos(drift),sin(drift));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -264,7 +290,7 @@ const globeFragment=shared+/* glsl */`
     vec3 bounce=shadow*(.58+.51*relief)+(giant?.148:.105)*rock+glow;
     vec3 ice=mix(vec3(.83,.94,1.),dye,.41);
     vec3 scatter=mix(ice,vec3(1.,.67,.43),.39*sunArc);
-    vec3 radiance=rock*diffuse+bounce;
+    vec3 radiance=rock*diffuse*irradiance+bounce;
     if(gloss>0.){
       // A narrow solar highlight follows the light and its eclipses.
       // On the night side, the observer's illuminated ocean contributes
@@ -276,7 +302,7 @@ const globeFragment=shared+/* glsl */`
       float sea=max(0.,dot(mirrored,eye));
       float fresnel=path*path*limb;
       vec3 reflection=mix(dye,vec3(.42,.83,1.),.64);
-      radiance+=gloss*(vec3(1.,.88,.65)*glint+
+      radiance+=gloss*(vec3(1.,.88,.65)*glint*irradiance+
         reflection*(.19*fresnel+.087*phase*sea*sea));
     }
     if(!airless){
@@ -289,10 +315,19 @@ const globeFragment=shared+/* glsl */`
 const ringVertex=/* glsl */`
   varying vec3 localPoint;
   varying vec2 lane;
+  uniform vec3 airBasis,observer;
   void main(){
     localPoint=position;
     lane=uv;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    if(uv.y>.5){
+      // Keep the air tangent to the new silhouette even as an inclined
+      // moon changes range or the ring plane passes through edge-on.
+      float t=1./length(observer);
+      vec3 view=observer*t;
+      vec2 p=vec2(position.x,dot(airBasis.xy,position.yz))*airBasis.z*sqrt(1.-t*t);
+      localPoint=vec3(p.x,view.z*p.y,-view.y*p.y)+view*t;
+    }
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(localPoint,1.);
   }
 `;
 
@@ -313,7 +348,7 @@ const ringFragment=shared+/* glsl */`
       float t=max(0.,dot(-p,sunward));
       vec3 closest=p+t*sunward;
       float eclipse=smoothstep(.88,1.08,dot(closest,closest))*transmission(p);
-      float flow=ringRate*bodyClock*inversesqrt(r*r*r);
+      float flow=(epochPhase.z+ringRate*bodyClock)*inversesqrt(r*r*r)-framePhase.y;
       float c=cos(flow),s=sin(flow);
       vec2 orbit=mat2(c,s,-s,c)*p.xz;
       float fleck=sin(4.3*orbit.x+6.7*orbit.y+variation.z*6.28);
@@ -323,7 +358,7 @@ const ringFragment=shared+/* glsl */`
       float filaments=.79+.15*fineness*thread+.085*sin(101.*laneR);
       vec3 ice=mix(frost,vec3(1.,.776,.495),.54+.27*sin(21.*r)+.065*fleck);
       float grazing=1.-abs(sunward.y);
-      vec3 light=ice*(.71+.43*grazing)*mix(.16,1.,eclipse)+.04*dye;
+      vec3 light=ice*(.71+.43*grazing)*mix(vec3(.16),irradiance,eclipse)+.04*dye;
       gl_FragColor=pigment(light,filaments*dust(r)*(.84+.12*eclipse));
     }
   }
@@ -384,7 +419,7 @@ function impactField(seed:number){
   return data;
 }
 
-type BodyStyle=Pick<VistaWorld,"terrain"|"ringed"|"angularRadius"|"axialTilt"|"roll"|"ringOuter"|"spinRate"|"ringRate"|"profile">;
+type BodyStyle=Pick<VistaWorld,"beam"|"epoch"|"terrain"|"ringed"|"angularRadius"|"axialTilt"|"roll"|"ringOuter"|"spinRate"|"ringRate"|"profile">;
 let template:THREE.BufferGeometry|undefined;
 // Generate and facet the mesh once. Each scene owns its own GPU buffers,
 // shared by the planets and their live silhouettes only within that scene.
@@ -419,15 +454,24 @@ export function createVistaBody(direction:THREE.Vector3,sun:THREE.Vector3,tint:T
   const gap=1.49+.14*random();
   const ringProfile=new THREE.Vector4(.77/(outer-1.17),gap,.007+.024*random(),gap+(random()<.5?-.1:.1));
   const profile=world?.profile??planetProfile(seed,world?.terrain??"agate");
+  // Reduce accumulated rotations in double precision. Rings shear by
+  // local radius, so their phase at unit distance remains unwrapped.
+  const epoch=world?.epoch??0,spin=world?.spinRate??.0037,ring=world?.ringRate??.008;
   const uniforms={
+    airBasis:{value:new THREE.Vector3(Math.cos(tilt),-Math.sin(tilt),1/Math.sqrt(1-1/observer.lengthSq()))},
+    framePhase:{value:new THREE.Vector2()},
+    epochPhase:{value:new THREE.Vector3(epoch*spin%(2*Math.PI),epoch*profile.winds.y%(2*Math.PI),epoch*ring)},
+    oceanShade:{value:new THREE.Vector4(0,0,0,0)},lunarShade:{value:new THREE.Vector4(0,0,0,0)},
+    beltPole:{value:new THREE.Vector4(0,0,0,0)},externalProfile:{value:ringProfile},
     surfaceKind:{value:surfaces[world?.terrain??"agate"]},hasBelt:{value:ringed},
     lowColor:{value:profile.low},highColor:{value:profile.high},mineral:{value:profile.mineral},
     plates:{value:profile.plates},geology:{value:profile.geology},climate:{value:profile.climate},
     winds:{value:profile.winds},stormA:{value:profile.stormA},stormB:{value:profile.stormB},
+    irradiance:{value:world?.beam?.clone()??new THREE.Color(1,1,1)},
     stellarSlope:{value:.00465},
     eclipseA:{value:new THREE.Vector4(0,0,0,0)},eclipseB:{value:new THREE.Vector4(0,0,0,0)},
     ringProfile:{value:ringProfile},impacts:{value:airless?impactField(seed):unusedImpacts},
-    spinRate:{value:world?.spinRate??.0037},ringRate:{value:world?.ringRate??.008},
+    spinRate:{value:spin},ringRate:{value:ring},
     observer:{value:observer},sunward:{value:sunward},dye:{value:tint.clone()},
     variation:{value:new THREE.Vector3(random(),random(),random())},
     visibility:{value:THREE.MathUtils.clamp(exposure,0,1)},bodyClock:clock,
@@ -438,6 +482,7 @@ export function createVistaBody(direction:THREE.Vector3,sun:THREE.Vector3,tint:T
     blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor,
   });
   const rings=ringed||!airless?make(ringVertex,ringFragment):null;
+  if(rings&&ringed)rings.side=THREE.DoubleSide;
   function add(name:string,geometry:THREE.BufferGeometry,material:THREE.ShaderMaterial,order:number){
     const mesh=new THREE.Mesh(geometry,material);
     mesh.name=name;
@@ -480,7 +525,7 @@ export function createVistaOccluder(body:THREE.Group) {
   const opaque=new THREE.ShaderMaterial({...settings,vertexShader,
     fragmentShader:"void main(){gl_FragColor=vec4(1.);}"});
   const dust=body.getObjectByName("near-dust") as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>|undefined;
-  const belt=dust ? new THREE.ShaderMaterial({...settings,vertexShader,alphaToCoverage:true,
+  const belt=dust ? new THREE.ShaderMaterial({...settings,vertexShader,alphaToCoverage:true,side:THREE.DoubleSide,
     uniforms:{ringProfile:dust.material.uniforms.ringProfile},
     fragmentShader:shared+/* glsl */`
       varying vec2 lane;

@@ -2,42 +2,60 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as THREE from "three";
 import {orbitPlan,GRAVITY} from "../app/orbitPlan";
-import {createComet,createCometMask,createCometMotion,planComet} from "../app/vistaComet";
+import {surfaceFrame} from "../app/orbitalView";
+import {auditComet,createComet,createCometMask,createCometMotion,planComet} from "../app/vistaComet";
 
-const sun=new THREE.Vector3(.3,-.6,.7).normalize();
-const moon=new THREE.Vector3(-.2,.3,.1).normalize();
-const worlds=[{direction:new THREE.Vector3(.15,.13,-1).normalize(),extent:.3}];
+const site={latitude:9,longitude:-134,day:12,hour:23};
 
-test("occasional exterior comets preserve orbital energy, safe periapsis and illumination",()=>{
-  let count=0;
+test("comets stay in empty orbital bands and obey energy, momentum and illumination",()=>{
+  let count=0,inner=0,outer=0;
+  const directions=new Set<number>();
   for(let seed=0;seed<1024;seed++){
-    const p=orbitPlan(seed,.4);
-    const c=planComet(p,seed,sun,moon,worlds);
-    assert.deepEqual(planComet(p,seed,sun,moon,worlds),c);
+    const p=orbitPlan(seed,.4),frame=surfaceFrame(p,seed,site);
+    const c=planComet(p,seed,frame);
+    assert.deepEqual(planComet(p,seed,frame),c);
     if(!c)continue;
     count++;
-    const {position,direction,velocity,ion,trail,extent}=c;
-    const hill=p.starDistance*Math.cbrt(p.primary.mass/(3*p.starMass));
+    assert.deepEqual(auditComet(p,c),[]);
+    const {position,direction,velocity,ion,trail}=c;
     const mu=GRAVITY*p.starMass;
     const inverseAxis=2/position.length()-velocity.lengthSq()/mu;
     const momentum2=position.clone().cross(velocity).lengthSq();
     const e=Math.sqrt(1-momentum2*inverseAxis/mu);
     assert.ok(inverseAxis>0&&Math.abs(e-c.eccentricity)<1e-10);
-    assert.ok((1-e)/inverseAxis>p.starDistance+5*hill);
-    assert.ok(position.clone().addScaledVector(sun,p.starDistance).normalize().distanceTo(direction)<1e-10);
-    assert.ok(ion.distanceTo(sun.clone().negate().projectOnPlane(direction).normalize())<1e-10);
-    assert.ok(trail.distanceTo(velocity.clone().negate().projectOnPlane(direction).normalize())<1e-10);
-    assert.ok(Math.abs(ion.dot(trail))<.94);
-    assert.ok(direction.angleTo(sun)>extent+.42 && direction.angleTo(moon)>extent+.42);
-    assert.ok(direction.angleTo(worlds[0].direction)>extent+worlds[0].extent);
-    assert.ok(direction.y>Math.sin(extent));
+    const q=(1-e)/inverseAxis,Q=(1+e)/inverseAxis;
+    for(const t of [{axis:p.starDistance,eccentricity:0,body:p.primary},...p.siblings]){
+      const hill=t.axis*Math.cbrt(t.body.mass/(3*p.starMass));
+      assert.ok(Q<t.axis*(1-t.eccentricity)-5*hill||q>t.axis*(1+t.eccentricity)+5*hill);
+    }
+    if(Q<p.starDistance)inner++;
+    if(q>p.starDistance)outer++;
+    const star=frame.starVector(new THREE.Vector3(),0);
+    const projected=frame.inertialAt(new THREE.Vector3(),position,0).add(star).normalize();
+    const motion=frame.inertialAt(new THREE.Vector3(),velocity,0);
+    assert.ok(projected.distanceTo(direction)<1e-10);
+    assert.ok(ion.distanceTo(star.negate().projectOnPlane(direction).normalize())<1e-9);
+    assert.ok(trail.distanceTo(motion.negate().projectOnPlane(direction).normalize())<1e-10);
+    assert.ok(c.activity>0&&c.activity<=1&&c.length>=0&&c.length<=.195);
+    directions.add((direction.x<0?1:0)+(direction.y<0?2:0)+(direction.z<0?4:0));
   }
-  assert.ok(count>=307&&count<=410);
+  assert.ok(count>=307&&count<=410&&inner>100&&outer>20);
+  assert.equal(directions.size,8);
 });
 
-test("the compositor has one batched mesh inside its angular envelope and uses the shared clock",()=>{
+test("the comet audit rejects a false state vector, nonorthogonal basis and crossing planet",()=>{
   const p=orbitPlan(0,.4);
-  const c=planComet(p,0,sun,moon,worlds);
+  const c=planComet(p,0,surfaceFrame(p,0,site));
+  assert.ok(c);
+  assert.ok(auditComet(p,{...c,velocity:c.velocity.clone().multiplyScalar(2)}).includes("ellipse"));
+  assert.ok(auditComet(p,{...c,peri:c.quad}).includes("basis"));
+  const overlap={...p.siblings[0],axis:c.periapsis};
+  assert.ok(auditComet({...p,siblings:[overlap]},c).includes("sibling"));
+});
+
+test("a single batched mesh retains the shared clock and projected envelope",()=>{
+  const p=orbitPlan(0,.4);
+  const c=planComet(p,0,surfaceFrame(p,0,site));
   assert.ok(c);
   const clock={value:15};
   const mesh=createComet(c,1,clock);
@@ -52,7 +70,8 @@ test("the compositor has one batched mesh inside its angular envelope and uses t
   const trace=mesh.geometry.getAttribute("trace");
   const parts=new Set<number>();
   for(let i=0;i<position.count;i++){
-    const ray=new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).normalize();
+    const scale=trace.getZ(i)<1.5?material.uniforms.plumeScale:material.uniforms.headScale;
+    const ray=new THREE.Vector3().fromBufferAttribute(position,i).multiplyScalar(scale.value).applyMatrix4(mesh.matrixWorld).normalize();
     assert.ok(ray.angleTo(c.direction)<c.extent);
     parts.add(trace.getZ(i));
   }
@@ -61,15 +80,9 @@ test("the compositor has one batched mesh inside its angular envelope and uses t
   material.dispose();
 });
 
-test("an obstructed or invalid sightline can never force a comet into view",()=>{
-  const p=orbitPlan(0,.4);
-  assert.equal(planComet(p,0,new THREE.Vector3(),moon,worlds),null);
-  assert.equal(planComet(p,0,sun,moon,[{direction:moon,extent:Math.PI-.3}]),null);
-});
-
-test("comet motion follows the host frame, keeps its anti-solar tail and seeks mask and head together",()=>{
-  const orbit=orbitPlan(0,.4);
-  const c=planComet(orbit,0,sun,moon,worlds);
+test("live motion, new dates and revisited cameras agree on the same ellipse, tails and mask",()=>{
+  const orbit=orbitPlan(0,.4),frame=surfaceFrame(orbit,0,site);
+  const c=planComet(orbit,0,frame);
   assert.ok(c);
   const mesh=createComet(c,1,{value:0});
   const mask=createCometMask(mesh);
@@ -78,6 +91,7 @@ test("comet motion follows the host frame, keeps its anti-solar tail and seeks m
   assert.equal(mask.renderOrder,-28.4);
   assert.equal(material.colorWrite,false);
   assert.ok(material.depthTest && material.depthWrite);
+  assert.equal(material.uniforms.headScale,(mesh.material as THREE.ShaderMaterial).uniforms.headScale);
   const trace=mesh.geometry.getAttribute("trace");
   const index=mesh.geometry.getIndex()!;
   let solid=0;
@@ -87,46 +101,40 @@ test("comet motion follows the host frame, keeps its anti-solar tail and seeks m
     if(count===3)solid++;
   }
   assert.equal(solid,7);
-  const seek=createCometMotion(c,orbit,sun,mesh,mask);
-  const a=c.periapsis/(1-c.eccentricity),R=orbit.starDistance;
-  const year=2*Math.PI*Math.sqrt(a**3/(GRAVITY*orbit.starMass));
-  const pole=new THREE.Vector3(0,1,0).projectOnPlane(sun).normalize();
-  const turn=-year*Math.sqrt(GRAVITY*(orbit.starMass+orbit.primary.mass)/R**3);
-  const next=c.position.clone().applyAxisAngle(pole,turn).addScaledVector(sun,R).normalize();
-  const bend=(mesh.material as THREE.ShaderMaterial).uniforms.bend.value as THREE.Vector2;
-  for(const seconds of [0,year,60,year/2,-year,0]){
+  const seek=createCometMotion(c,orbit,frame,mesh,mask);
+  for(const day of [0,12,900,42,-255,12]){
+    const then=surfaceFrame(orbit,0,{...site,day});
+    const next=planComet(orbit,0,then);
+    assert.ok(next);
+    assert.deepEqual([c.peri,c.quad,c.eccentricity,c.periapsis],[next.peri,next.quad,next.eccentricity,next.periapsis]);
+    const seconds=then.epoch-frame.epoch;
     seek(seconds);
     const ray=mesh.position.clone().normalize();
     assert.ok(ray.distanceTo(new THREE.Vector3(0,0,-1).applyQuaternion(mesh.quaternion))<1e-9);
-    assert.ok(new THREE.Vector3(1,0,0).applyQuaternion(mesh.quaternion)
-      .distanceTo(sun.clone().negate().projectOnPlane(ray).normalize())<1e-9);
+    assert.ok(ray.distanceTo(next.direction)<1e-9);
+    assert.ok(new THREE.Vector3(1,0,0).applyQuaternion(mesh.quaternion).distanceTo(next.ion)<1e-9);
     assert.deepEqual(mesh.position,mask.position);
     assert.ok(mesh.quaternion.equals(mask.quaternion));
     assert.deepEqual(mesh.scale,mask.scale);
-    if(seconds===0){
-      assert.ok(ray.distanceTo(c.direction)<1e-9);
-      assert.ok(bend.length()<1e-9);
-    }else if(seconds===year)assert.ok(ray.distanceTo(next)<1e-9);
-    else assert.ok(ray.distanceTo(c.direction)>1e-7);
+    const uniforms=(mesh.material as THREE.ShaderMaterial).uniforms;
+    assert.ok(Math.abs(uniforms.plumeScale.value*.195-next.length)<1e-10);
+    assert.ok(Math.abs(uniforms.activity.value-next.activity)<1e-10);
+    if(day===site.day)assert.ok(uniforms.bend.value.length()<1e-9);
   }
   mesh.geometry.dispose();
   (mesh.material as THREE.Material).dispose();
   material.dispose();
 });
 
-test("a collinear polar conjunction still gives a finite orthonormal display basis",()=>{
+test("a collinear conjunction still gives a finite orthonormal display basis",()=>{
   const p=orbitPlan(0,.4);
-  const c=planComet(p,0,sun,moon,worlds);
+  const frame=surfaceFrame(p,0,site);
+  const c=planComet(p,0,frame);
   assert.ok(c);
-  const light=new THREE.Vector3(0,1,0);
-  const v=Math.sqrt(GRAVITY*p.starMass*(1+c.eccentricity)/c.periapsis);
-  c.direction.copy(light).negate();
-  c.ion.set(0,0,1);
-  c.trail.set(-1,0,0);
-  c.position.copy(c.direction).multiplyScalar(c.periapsis);
-  c.velocity.set(v,0,0);
+  const star=frame.inertialAt(new THREE.Vector3(),c.position,0);
+  const aligned={...frame,starVector:(out:THREE.Vector3)=>out.copy(star)};
   const comet=createComet(c,1,{value:0});
-  const seek=createCometMotion(c,p,light,comet);
+  const seek=createCometMotion(c,p,aligned,comet);
   for(const seconds of [0,1e-6,-1e-6,1000]){
     seek(seconds);
     assert.ok(Math.abs(comet.quaternion.length()-1)<1e-9);

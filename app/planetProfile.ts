@@ -6,15 +6,15 @@ import type {Terrain} from "./vistaLight";
 const tau=2*Math.PI;
 const unit=(x:number)=>Math.min(1,Math.max(0,x));
 
-// Earth-albedo equilibrium at the host orbit, using L ~ M^4 over this
-// generator's small range of stellar masses. The satellite calculation
+// Equilibrium using each surface albedo and the generated photosphere.
+// The satellite calculation
 // uses the synchronous, low-eccentricity dissipation law, spread across
 // its surface (W/m²). The unknown k2/Q is held at .003 for comparison.
 export function surfaceConditions(plan:OrbitPlan,index:number){
   const track=index ? plan.moons[index-1] : undefined;
   const body=track?.body??plan.primary;
   const gravity=GRAVITY*body.mass/body.radius**2;
-  const equilibrium=255*(plan.starMass/1.98847e30)*Math.sqrt(149597870700/plan.starDistance);
+  const equilibrium=(plan.starLuminosity*(1-body.albedo)/(16*Math.PI*5.670374419e-8))**.25/Math.sqrt(plan.starDistance);
   const tidalFlux=track ? 10.5*.003*GRAVITY*plan.primary.mass**2*body.radius**3*
     track.rate*track.eccentricity**2/(4*Math.PI*track.axis**6) : 0;
   // Add the absorbed stellar and tidal powers before converting back to

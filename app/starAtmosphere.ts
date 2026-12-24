@@ -97,7 +97,7 @@ export function createStarAtmosphereAdornments(
     const shape = classIndex === 0 ? 0 : classIndex === 1 ? Math.floor(shapeHash * 2)
       : classIndex === 2 ? 1 + Math.floor(shapeHash * 4) : Math.floor(shapeHash * 6);
     // Low-order directional composition varies only added halo strength. The
-    // original harmonic density field, star locations and rhythms are intact.
+    // projected cloud distribution, star locations and rhythms are intact.
     const radius = Math.hypot(star.x, star.y, star.z) || 1;
     const cluster = 0.87 + 0.13 * Math.sin(star.x / radius * 3.7 + star.z / radius * 2.3 + plan.seed % 17);
     return {

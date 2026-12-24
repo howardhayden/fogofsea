@@ -1,3 +1,4 @@
+import { skyRandom } from "./skyRandom";
 import { seededRandom, stableSeed } from "./viewModel";
 
 // False-colour palettes for ambient space, young associations,
@@ -35,7 +36,7 @@ function companionDesign(seed:number){
 // palette and lens never move a planet or change the disc profile.
 export function vistaDesign(chartSeed:number, skySeed:number) {
   const seed=stableSeed("firmament",chartSeed,skySeed);
-  const random=seededRandom(seed);
+  const random=skyRandom(chartSeed,skySeed,"disc");
   const family=Math.floor(constellations.length*random());
   const depth=random();
   const spectrum=seededRandom(stableSeed(seed,"spectrum"));

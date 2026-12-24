@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import {stellarLight} from "./orbitRadiance";
+import {navigationLight,wanderingPlanets} from "./planetLights";
 import { BATTLEFIELD_PALETTES, stageSceneContents, createLowPolyMoon, createLowPolySun } from "./battlefieldScene";
 import { horizontalVector, type getCelestialState } from "./celestial";
 import { getCelestialProminence, stableSeed, type ViewLayer } from "./viewModel";
@@ -94,6 +96,7 @@ export function* stageOptics(settings:OpticalSettings, viewLayer:Layer, paintTex
     hemi.groundColor.setHex(0x65525c);
   }
   sunLight.position.copy(sunAirDirection).multiplyScalar(60);
+  if(settings.observation) sunLight.color.multiply(stellarLight(settings.observation.plan));
   sunLight.castShadow = false;
   if (viewLayer !== "subsurface" && viewLayer !== "stars") scene.add(sunLight);
 
@@ -126,7 +129,7 @@ export function* stageOptics(settings:OpticalSettings, viewLayer:Layer, paintTex
   // only the existing weather-qualified refracted sightline admits a beam.
   const transmitted = viewLayer === "subsurface" && subsurfaceOptics.activeBodyVisible;
   const {
-    skyCanopy,
+    skyCanopy,seekLight,
     setAboveWaterView,
     water,
     waterGeometry,
@@ -142,7 +145,7 @@ export function* stageOptics(settings:OpticalSettings, viewLayer:Layer, paintTex
     atmosphere,
     starfield,
   } = yield* stageSceneContents({
-    painting, skyRenderer, skySeed, solarDirection: sunAirDirection, lunarDirection: moonAirDirection,
+    observation:settings.observation,painting, skyRenderer, skySeed, solarDirection: sunAirDirection, lunarDirection: moonAirDirection,
     waterLight: celestialReflectionVisible || transmitted ? {
       direction: activeBodyKind === "sun" ? sunDirection : moonDirection,
       brightness: activeBodyBrightness * (transmitted ? subsurfaceOptics.transmittance : 1),
@@ -169,6 +172,22 @@ export function* stageOptics(settings:OpticalSettings, viewLayer:Layer, paintTex
     formationPlan,
     result,
   });
+  const observation=settings.observation;
+  const transmission=viewLayer==="stars"?1:time==="night"?.62:time==="day"?.06:.28;
+  const seekPlanets=observation && starfield?.starBatches.length && viewLayer!=="subsurface"
+    ?wanderingPlanets(observation,starfield.root,transmission):null;
+  const seekNavigation=observation && viewLayer!=="subsurface"?
+    navigationLight(observation,time==="night",moonDisk??sunDisk,sunLight,sunAirDirection,moonAirDirection):null;
+  function seekSky(seconds:number){
+    seekLight(seconds);
+    seekNavigation?.(seconds);
+    seekPlanets?.(seconds);
+    if(observation && starfield && viewLayer!=="subsurface"){
+      const {frame}=observation;
+      for(const batch of starfield.starBatches)batch.mesh.quaternion.setFromAxisAngle(frame.y,-seconds*frame.observer.rate);
+    }
+  }
+  seekSky(0);
   if (viewLayer === "surface" && (trials || climate !== "ocean" || regionId !== "equatorial-convergence")) {
     scene.add(outerIslands(regionId, time, sunAirDirection, climate !== "ocean", storming));
   }
@@ -256,7 +275,7 @@ export function* stageOptics(settings:OpticalSettings, viewLayer:Layer, paintTex
     sunLight.dispose();
   }
   return {
-    skyCanopy,
+    skyCanopy,seekLight:seekSky,
     setAboveWaterView,
     water,
     waterGeometry,

@@ -30,7 +30,7 @@ import type { SeafloorSubject } from "./seabedGarden";
 import { bottomHabitat, seabedLife, type Resident } from "./seabedEcology";
 import { anchorSeaLife, updateSeaLife } from "./seaLifeBehavior";
 import CelestialHud from "./CelestialHud";
-import { getCelestialState } from "./celestial";
+import { observeSystem, systemChart } from "./skySystem";
 import {
   auroraCurtainStrength,
   createAuroraPlan,
@@ -129,6 +129,8 @@ type Props = {
   trialHost?: string;
   drill?: TrialDrill;
   skyEdition?: number;
+  matchSeed?: number;
+  phaseTarget?: number;
   painting?: SkyPainting;
   skyRenderer?: SkyRenderer;
   live?: {current:Race};
@@ -226,7 +228,7 @@ function rendererContextHandlers(container: HTMLElement, rendererContextGenerati
   return {trackLostContext, trackRestoredContext};
 }
 
-function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaState, visibility, season, scenarioDate, observerLatitude, observerLongitude, storming, lightningCapable, windHeading, windSpeed, currentHeading, currentSpeed, waveHeading, region, regionId, fleet, airWing, lowSignatureFleet, lowSignatureAircraft, exerciseId, result, theme, contactVisibility, disclosedContacts, visualActive = true, currentPhaseContentActive = false, trials = false, trialHost, drill="solo", skyEdition=0, painting, skyRenderer, live, onTrialLayer }: Props) {
+function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaState, visibility, season, scenarioDate, observerLatitude, observerLongitude, storming, lightningCapable, windHeading, windSpeed, currentHeading, currentSpeed, waveHeading, region, regionId, fleet, airWing, lowSignatureFleet, lowSignatureAircraft, exerciseId, result, theme, contactVisibility, disclosedContacts, visualActive = true, currentPhaseContentActive = false, trials = false, trialHost, drill="solo", skyEdition=0, matchSeed, phaseTarget, painting, skyRenderer, live, onTrialLayer }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const paused = useRef(!visualActive);
   const setMotionPaused = useRef<((stop:boolean)=>void)|null>(null);
@@ -312,15 +314,17 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   const [plotMenuOpen, setPlotMenuOpen] = useState(false);
   const [hudDisclosureState, setHudDisclosureState] = useState<HudDisclosureState>({ identity: "", disclosure: null });
   const [wildlifeReaction, setWildlifeReaction] = useState({ memberId: "", message: "", nonce: 0 });
-  const [starfieldSeed] = useState(() => {
-    const entropy = new Uint32Array(1);
+  const [voyage] = useState(() => {
+    const entropy = new Uint32Array(2);
     if (typeof globalThis.crypto?.getRandomValues === "function") globalThis.crypto.getRandomValues(entropy);
-    else entropy[0] = Math.floor(Math.random() * 0xffffffff);
-    return stableSeed(exerciseId, region, climate, entropy[0]);
+    else for(let i=0;i<entropy.length;i++)entropy[i]=Math.floor(Math.random()*2**32);
+    return entropy;
   });
-  // A new voyage or a deliberate trial change gets fresh weather. Panning,
-  // inspecting a sailor and changing view never re-roll the sky or the stars.
-  const skySeed = stableSeed(starfieldSeed, exerciseId, regionId, scenarioDate, time, skyEdition);
+  // Only an explicit new sky, a new voyage or a new shared match may
+  // change the masses and tracks. Local time changes the observer instead.
+  const starfieldSeed=stableSeed("chart",matchSeed??voyage[0],skyEdition);
+  const skySeed=stableSeed("sky",matchSeed??voyage[1],skyEdition);
+  const chart=useMemo(()=>systemChart(starfieldSeed,skySeed),[starfieldSeed,skySeed]);
   const reducedMotion = usePrefersReducedMotion();
   const {
     fleet: displayedFleet, airWing: displayedAirWing,
@@ -363,7 +367,9 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   }, [formationPlan, underwater]);
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
   const aircraftCount = useMemo(() => Object.values(displayedAirWing).reduce((sum, count) => sum + count, 0), [displayedAirWing]);
-  const celestial = useMemo(() => getCelestialState(scenarioDate, time, observerLatitude, observerLongitude), [scenarioDate, time, observerLatitude, observerLongitude]);
+  const observation=useMemo(()=>observeSystem(chart,scenarioDate,time,observerLatitude,observerLongitude,phaseTarget),
+    [chart,scenarioDate,time,observerLatitude,observerLongitude,phaseTarget]);
+  const {celestial,frame:{skyRotation}}=observation;
   const activeBodyKind = time === "night" ? "moon" : "sun";
   const activeBody = celestial[activeBodyKind];
   const subsurfaceOptics = useMemo(() => createSubsurfaceOpticsPlan({
@@ -383,11 +389,11 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   }), [time, clouds, precipitation, visibility, aircraftCount, vesselCount, displayedLowSignatureAircraft, displayedLowSignatureFleet]);
   const starPlacements = useMemo(() => createStarPlacements(starfieldSeed, STARFIELD_LIMITS.fieldStars), [starfieldSeed]);
   const completeStarfieldPlan = useMemo(() => createStarfieldPlan({
-    seed: starfieldSeed,
+    seed: starfieldSeed,skySeed,skyRotation,
     theme,
     placements: starPlacements,
     visibleCount: STARFIELD_LIMITS.fieldStars,
-  }), [starPlacements, starfieldSeed, theme]);
+  }), [starPlacements, starfieldSeed, skySeed, skyRotation, theme]);
   const wavePlan = useMemo(() => createWaveFieldPlan({
     seed: stableSeed(exerciseId, region, climate, scenarioDate),
     seaState,
@@ -496,9 +502,9 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   const opticalCache = useRef<OpticalCache|null>(null);
   const settings = useMemo<OpticalSettings>(()=>({
     starfieldSeed,season,currentSpeed,windHeading,windSpeed,seaState,extreme,live:!!live,painting,skyRenderer,skySeed,trials,storming,climate,time,region,regionId,displayedFleet,displayedAirWing,formationPlan,exerciseId,result,theme,
-    celestial,subsurfaceOptics,reducedMotion,contactPlan,lifeProfile,wildlifePlan,wavePlan,auroraPlan,atmospherePlan,completeStarfieldPlan,aircraftCount,
+    observation,celestial,subsurfaceOptics,reducedMotion,contactPlan,lifeProfile,wildlifePlan,wavePlan,auroraPlan,atmospherePlan,completeStarfieldPlan,aircraftCount,
     sight:{time, clouds, precipitation, visibility, seaState, maximumVisible:skyVisibility.starCount, subsurfaceOptics},
-  }),[starfieldSeed,season,currentSpeed,windHeading,windSpeed,seaState,extreme,live,painting,skyRenderer,skySeed,trials,storming,climate,time,region,regionId,displayedFleet,displayedAirWing,formationPlan,exerciseId,result,theme,celestial,subsurfaceOptics,reducedMotion,contactPlan,lifeProfile,wildlifePlan,wavePlan,auroraPlan,atmospherePlan,completeStarfieldPlan,aircraftCount,clouds,precipitation,visibility,skyVisibility.starCount]);
+  }),[starfieldSeed,season,currentSpeed,windHeading,windSpeed,seaState,extreme,live,painting,skyRenderer,skySeed,trials,storming,climate,time,region,regionId,displayedFleet,displayedAirWing,formationPlan,exerciseId,result,theme,observation,celestial,subsurfaceOptics,reducedMotion,contactPlan,lifeProfile,wildlifePlan,wavePlan,auroraPlan,atmospherePlan,completeStarfieldPlan,aircraftCount,clouds,precipitation,visibility,skyVisibility.starCount]);
   const optics = useMemo(()=>opticalPlan(settings,opticsLayer),[settings,opticsLayer]);
   const {celestialProminence,celestialReflectionVisible,starfieldPlan,activeBodyBrightness}=optics;
   const fallbackStars = useMemo(() => canvasReady ? [] : sampleFallbackStars(starfieldPlan.stars), [canvasReady,starfieldPlan.stars]);
@@ -1184,6 +1190,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
       }
       updateAtmosphere(atmosphere, atmospherePlan, elapsed, reducedMotion);
       updateDreamEmission(dreamSubjects, elapsed, reducedMotion);
+      assets.seekLight(motionTime);
       if (skyCanopy) {
         skyCanopy.position.copy(camera.position);
         skyCanopy.material.userData.skyClock.value=motionTime;
@@ -1434,7 +1441,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
 
   const skyWarmth = twilightWarmth(time, atmospherePlan.fog.horizonDensity);
   const fallbackSunAzimuth = THREE.MathUtils.degToRad(celestial.sun.azimuth - viewTelemetry.heading);
-  const nightPaint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.nebulae.length, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
+  const nightPaint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.counts.nebula, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
   const fallbackLight = skyPaintLight(theme, time, atmospherePlan.fog.horizonDensity);
   const fallbackTransmission = viewLayer === "stars" ? fallbackLight.transmission : theme === "light" ? .21 : .06;
   const fallbackExposure = nightSkyExposure(viewLayer, auroraVisibleInLayer) * fallbackLight.exposure;
@@ -1466,6 +1473,11 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
       data-starfield-field-stars={starfieldPlan.counts.field}
       data-starfield-nebula-stars={starfieldPlan.counts.nebula}
       data-sky-seed={skySeed}
+      data-system-id={starfieldSeed+"-"+skySeed}
+      data-primary-radius={chart.plan.primary.radius}
+      data-system-planets={1+chart.plan.siblings.length}
+      data-system-moons={2+chart.plan.moons.length}
+      data-sky-rotation={starfieldPlan.skyRotation?.elements.join(",")}
       data-sky-painting={painting}
       data-sky-renderer={skyRenderer}
       data-trial-drill={trials?drill:undefined}
@@ -1826,7 +1838,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
           celestial={celestial}
           bodyKind={activeBodyKind}
           time={time}
-          scenarioDate={scenarioDate}
+          scenarioDate={observation.calendarDate}
           viewHeading={viewTelemetry.heading}
           currentPhaseContentActive={currentPhaseContentActive}
           opticalAppearance={celestialOpticalAppearance}

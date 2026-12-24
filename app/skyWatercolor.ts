@@ -8,11 +8,13 @@ export function canopyClock() {
   let seconds=0;
   return {
     swell,
+    sampleGalaxy:undefined as ((seconds:number)=>void)|undefined,
     sampleOrbit:undefined as ((seconds:number)=>void)|undefined,
     get value(){return seconds;},
     set value(t:number){
       seconds=t;
       this.sampleOrbit?.(t);
+      this.sampleGalaxy?.(t);
       swell.set(Math.sin(t*.151), Math.sin(t*.233), Math.sin(t*.317), Math.sin(t*.097));
     },
   };
@@ -20,7 +22,7 @@ export function canopyClock() {
 
 // The atmosphere and each volume of paint use the same solar ephemeris.
 // In Stars the chart can look below the horizon. The sun can illuminate
-// high air at twilight but cannot light up the underside of the Earth.
+// high air at twilight but cannot light up the underside of the ocean world.
 export const illumination = /* glsl */ `
   uniform vec3 skySun;
   uniform vec3 skyKey, skyFill;

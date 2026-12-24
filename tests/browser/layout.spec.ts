@@ -1399,10 +1399,26 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
   }
 });
 
+// Reproduce a guided-session moon below the local horizon, without
+// changing the orbit or substituting a mocked position in the game.
+async function belowHorizonSession(page:Page){
+  await page.addInitScript(()=>{
+    const original=crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues=function<T extends ArrayBufferView>(values:T):T{
+      if(values instanceof Uint32Array && values.length===2){
+        values.set([1242471024,332742827]);
+        return values;
+      }
+      return original(values);
+    };
+  });
+}
+
 test("current view and Sun or Moon recap remain perceptible directional glass in both themes", async ({ page }, testInfo) => {
   desktopOnly(testInfo.project.name);
   test.setTimeout(120_000);
 
+  await belowHorizonSession(page);
   for (const viewport of [screenshotViewports.desktop, { width: 320, height: 800 }, screenshotViewports.portrait]) {
     await page.setViewportSize(viewport);
     await openSession(page);
@@ -1531,7 +1547,7 @@ test("force and command phases keep celestial recap opt-in and clear of current 
   const readout = page.locator(".sky-readout");
   await expect(page.locator(".force-panel")).toBeVisible();
   await expect(readout).toHaveAttribute("data-expanded", "false");
-  let rects = await layoutRects(page, [".force-panel", ".sky-readout"]);
+  const rects = await layoutRects(page, [".force-panel", ".sky-readout"]);
   expectNoIntersection(rects[".force-panel"], rects[".sky-readout"], "force design and compact celestial recap");
 
   await page.getByRole("button", { name: "Add one Fleet aviation ship" }).click();
@@ -1545,12 +1561,23 @@ test("force and command phases keep celestial recap opt-in and clear of current 
   await expect(command).toBeVisible();
   await expect(readout).toHaveAttribute("data-current-phase", "true");
   await expect(readout).toHaveAttribute("data-expanded", "false");
-  rects = await layoutRects(page, [".kriegsspiel-panel", ".sky-readout"]);
-  expectNoIntersection(rects[".kriegsspiel-panel"], rects[".sky-readout"], "command panel and compact celestial recap");
+  const checkClearance = async (expanded: boolean) => {
+    const surfaces = [".sky-readout", ".sky-readout-toggle"];
+    if (expanded) surfaces.push(".sky-readout-details");
+    const panels = [".kriegsspiel-panel", ".command-intelligence-panel"];
+    const boxes = await layoutRects(page, [...panels, ...surfaces]);
+    for (const surface of surfaces) {
+      for (const panel of panels) expectNoIntersection(boxes[panel], boxes[surface], panel + " and " + surface);
+      expect(boxes[surface].left - boxes[".command-intelligence-panel"].right).toBeGreaterThanOrEqual(8);
+      expect(boxes[".kriegsspiel-panel"].left - boxes[surface].right).toBeGreaterThanOrEqual(8);
+    }
+  };
+  await checkClearance(false);
 
   const showRecap = page.getByRole("button", { name: "Show Moon position recap" });
   await showRecap.click();
   await expect(page.locator("#sky-readout-details")).toBeVisible();
+  await checkClearance(true);
   await page.getByRole("button", { name: "Close Moon position recap" }).click();
 
   for (const viewport of [screenshotViewports.portrait, { width: 320, height: 800 }]) {
@@ -1573,6 +1600,7 @@ test("below-horizon direction is integrated into one toggleable celestial surfac
   test.setTimeout(120_000);
   desktopOnly(testInfo.project.name);
 
+  await belowHorizonSession(page);
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);

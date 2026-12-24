@@ -11,7 +11,7 @@ import { veilSky } from "./skyVeils";
 import * as THREE from "three";
 import type { CloudRegime } from "./environmentVisuals";
 import type { ScenePaintTextures } from "./scenePaintTextures";
-import { starfieldNativeColor, type StarfieldStar } from "./starfield";
+import { starfieldNativeColor, type StarfieldPlan, type StarfieldStar } from "./starfield";
 import type { ViewLayer } from "./viewModel";
 
 export const nightPanoramaUrl = new URL("./art/sky-fallback.png", import.meta.url).href;
@@ -77,12 +77,59 @@ export function selectPainting(climate: string, time: string): SkyPainting {
   return climate === "ocean" ? "iris" : "tide";
 }
 
+// Local gas is closer than the extended galactic disc. Project the same
+// knots the stars inhabit into the existing irradiance map. Quadratic
+// falloff softens a knot's limb. Retain integrated energy for sub-pixel
+// sources and wrap longitude, including a kernel crossing either pole.
+function localLight(data:Uint8Array,w:number,h:number,nebulae:StarfieldPlan["nebulae"]) {
+  const unit=h/Math.PI;
+  const add=(v:THREE.Vector3,radius:number,warm:number,blue:number,dust:number)=>{
+    const angular=unit*Math.asin(radius/v.length());
+    const size=Math.max(1.12,angular);
+    const intensity=(angular/size)**2;
+    const cx=(.5+Math.atan2(v.x,-v.z)/(2*Math.PI))*w-.5;
+    const cy=(.5+Math.atan2(v.y,Math.hypot(v.x,v.z))/Math.PI)*h-.5;
+    const cos=Math.cos((cy+.5-h/2)/unit);
+    const width=Math.min(w*.5,size/Math.max(.001,cos));
+    for(let j=Math.ceil(cy-size);j<=cy+size;j++){
+      const reflected=j<0||j>=h;
+      const row=j<0?-1-j:j>=h?2*h-j-1:j;
+      for(let i=Math.ceil(cx-width);i<cx+width;i++){
+        const r2=(((i-cx)*cos)**2+(j-cy)**2)/(size*size);
+        if(r2>=1)continue;
+        const path=(1-r2)**2*intensity;
+        const k=(row*w+((i+(reflected?w/2:0))&(w-1)))*4;
+        const transmission=1/(1+dust*path);
+        const emission=path*255*Math.sqrt(transmission);
+        data[k]=Math.min(255,Math.round(data[k]*transmission+emission*(warm+blue)));
+        data[k+1]=Math.min(255,Math.round(data[k+1]*transmission+emission*warm));
+        data[k+2]=Math.min(255,Math.round(data[k+2]*transmission+emission*blue));
+        data[k+3]=Math.round(data[k+3]*transmission);
+      }
+    }
+  };
+  for(const {cloud:c} of nebulae){
+    // Integrated recombination cannot exceed the ionizing flux absorbed
+    // within the cloud. Only scattered light contributes away from it.
+    const luminous=c.luminosity/3.828e26;
+    for(const knot of c.knots){
+      const depth=knot.mass*c.opacity/(Math.PI*knot.radius**2);
+      const incident=luminous/(knot.radius**2+knot.centre.distanceToSquared(c.centre));
+      const reflection=.72*(1-Math.exp(-depth))*incident/(incident+22);
+      add(knot.centre,knot.radius,0,reflection,depth);
+    }
+    const density=c.gas/(4*Math.PI/3*c.radius**3);
+    const recombination=density*density*c.ionRadius;
+    add(c.centre,c.ionRadius,1.65*recombination/(recombination+13),0,0);
+  }
+}
+
 // Integrate only light from the admitted nebular population. Splat each
 // source bilinearly in longitude and latitude so that the distribution
 // crosses the meridian smoothly. R stores total flux. The spectral option
 // packs the warm, cool and violet excess of the chart into the other three
 // channels. A neutral star contributes to flux only. No frame readback.
-export function stellarIrradiance(stars: readonly StarfieldStar[], spectrum=false, lightTheme=false) {
+export function stellarIrradiance(stars: readonly StarfieldStar[], spectrum=false, lightTheme=false, nebulae?: StarfieldPlan["nebulae"]) {
   const width=256, height=128, channels=spectrum?4:1;
   const data=new Uint8Array(width*height*channels);
   for(const {x,y,z,brightness,population,colorIndex} of stars) {
@@ -110,6 +157,7 @@ export function stellarIrradiance(stars: readonly StarfieldStar[], spectrum=fals
       }
     }
   }
+  if(spectrum&&nebulae)localLight(data,width,height,nebulae);
   const texture=new THREE.DataTexture(data,width,height,spectrum?THREE.RGBAFormat:THREE.RedFormat);
   texture.wrapS=THREE.RepeatWrapping;
   texture.magFilter=THREE.LinearFilter;
@@ -120,7 +168,7 @@ export function stellarIrradiance(stars: readonly StarfieldStar[], spectrum=fals
 }
 
 const studio=/* glsl */ `
-  varying vec3 celestialRay;
+  varying vec3 celestialRay, chartRay;
   uniform sampler2D skyBrush, skyLight, skyDensity;
   uniform vec2 skyWind;
   uniform vec3 skyInk, skyWash, skyFoil, skyGlaze, skyAccent, skyGold;
@@ -135,7 +183,7 @@ const washSky=/* glsl */ `
     vec3 stained=mix(base,pigment,load*(.86*fill+.14*smoothstep(-.084,.012,field)));
     return stained*(1.-.104*pool*load);
   }
-  vec3 atmosphere(vec2 p, vec3 look) {
+  vec3 atmosphere(vec2 p, vec3 look,float irradiance) {
     float cap=1.-smoothstep(.65,.999,abs(look.y));
     float chart=step(.99,nightPaintExposure);
     float polar=1.-step(.5,nightPaintExposure);
@@ -159,7 +207,7 @@ const washSky=/* glsl */ `
     float closeWash=textureLod(skyLight,low,1.39).r;
     vec3 tip=textureLod(skyBrush,high+vec2(.018,.016),1.2).rgb;
     vec3 fine=textureLod(skyBrush,mid,1.04).rgb;
-    float gleam=textureLod(skyDensity,p,2.27).r;
+    float gleam=irradiance;
     float shaft=.5+.5*cos(3.*a-.082*skySwell.y+farWash*.56);
     float coast=h+.28*(farWash-.5)+.19*(middle-.5)+.093*skyRelief.z*lift;
     float shore=h+.21*(middle-.5)+.21*(closeWash-.5)-.12*skyRelief.y*lift;
@@ -201,7 +249,8 @@ export function paintNightCanopy(
   material: THREE.MeshBasicMaterial, strength: number, lightTheme: boolean, exposure: number, textures: ScenePaintTextures,
   onReady: (() => void) | undefined, painting: SkyPainting, stars: readonly StarfieldStar[], time: SkyTime, wind: {driftX:number; driftZ:number},
   renderer: SkyRenderer = "wash", skyPreview=false, solarDirection?: THREE.Vector3, sunlit=false, skySeed=0, canopy?: THREE.Mesh,
-  horizonDensity = .004, chartSeed = skySeed, paintedLayer = false,
+  horizonDensity = .004, chartSeed = skySeed, paintedLayer = false, plan?:StarfieldPlan,
+  spin?:{axis:THREE.Vector3;rate:number;sunAt:(out:THREE.Vector3,seconds:number)=>THREE.Vector3},
 ) {
   const clock=canopyClock();
   material.userData.skyClock=clock;
@@ -215,7 +264,7 @@ export function paintNightCanopy(
   const noise=new THREE.Vector3(random(),random(),random());
   const brush={value:null as THREE.Texture|null},light={value:null as THREE.Texture|null};
   const maps=skySources.map(()=>({value:null as THREE.Texture|null}));
-  const density=sunlit ? null : stellarIrradiance(stars,true,lightTheme);
+  const density=sunlit ? null : stellarIrradiance(stars,true,lightTheme,plan?.nebulae);
   if(density)material.addEventListener("dispose",()=>density.dispose());
   const applied={value:0};
   const hour=new THREE.Vector4(+(time==="dawn"),+(time==="day"),+(time==="dusk"),+(time==="night"));
@@ -223,7 +272,21 @@ export function paintNightCanopy(
   const weight={wash:.95,depth:.58,veils:1.19}[renderer];
   const lighting=skyPaintLight(lightTheme ? "light" : "dark",time,horizonDensity,chart);
   const system=vistaDesign(chartSeed,skySeed);
-  const disc=galacticFrame(chartSeed,skySeed);
+  const disc=galacticFrame(chartSeed,skySeed,plan?.skyRotation);
+  // Each lens seeks the same instant. Invert the observer rotation to
+  // sample its immutable star map, and compose the two disc bases here
+  // once per seek. No resampling, incremental drift or uniform allocation.
+  const chartFromHorizon=new THREE.Matrix3();
+  if(spin){
+    const spinMatrix=new THREE.Matrix4(),basis=disc.basis.clone(),satellite=disc.satellite.clone();
+    clock.sampleGalaxy=seconds=>{
+      chartFromHorizon.setFromMatrix4(spinMatrix.makeRotationAxis(spin.axis,-seconds*spin.rate));
+      disc.basis.multiplyMatrices(basis,chartFromHorizon);
+      disc.satellite.multiplyMatrices(satellite,chartFromHorizon);
+      spin.sunAt(direction,seconds);
+    };
+    clock.sampleGalaxy(0);
+  }
   const {depth,separation,thickness}=system;
   const emission=(colour:number,pigment:number,energy:number)=>
     new THREE.Color(colour).offsetHSL(system.hueShift,0,0).lerp(new THREE.Color(pigment),.11).multiplyScalar(energy);
@@ -240,7 +303,7 @@ export function paintNightCanopy(
     gasBlue:{value:emission(system.blue,foil,1.11)},gasCool:{value:emission(system.cool,wash,1.17)},
     gasWarm:{value:emission(system.warm,accent,1.21)},gasCore:{value:emission(system.core,gold,1.08)},
     deepInk:{value:new THREE.Color(system.ink).offsetHSL(system.hueShift,0,0).multiplyScalar(.98)},
-    galacticBasis:{value:disc.basis},companionBasis:{value:disc.satellite},discPhase:{value:disc.phase},
+    chartFromHorizon:{value:chartFromHorizon},galacticBasis:{value:disc.basis},companionBasis:{value:disc.satellite},discPhase:{value:disc.phase},
     skyKey:{value:lighting.key},skyFill:{value:lighting.fill},
     skyWind:{value:new THREE.Vector2(wind.driftX,wind.driftZ)},skyClock:clock,skySwell:{value:clock.swell},skyBrush:brush,
     skySeed:{value:noise},skySun:{value:direction},hour:{value:hour},
@@ -259,13 +322,14 @@ export function paintNightCanopy(
         skyTransmission:{value:chart ? lighting.transmission : 0},
         skyShift:{value:origin+noise.x},skyLight:light,skyApplied:applied,skyDensity:{value:density},
       });
-      shader.vertexShader='varying vec3 celestialRay;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>', '#include <begin_vertex>\n celestialRay = position;',
+      shader.vertexShader='uniform mat3 chartFromHorizon; varying vec3 celestialRay, chartRay;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n celestialRay = position; chartRay = chartFromHorizon*position;',
       );
       const engine=({wash:washSky,depth:depthSky,veils:veilSky})[renderer];
       shader.fragmentShader=studio+watercolorStudio+galacticLight+engine+(probe?vistaLightGLSL:"")+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
-        vec3 look=normalize(celestialRay);
+        float inverseLength=inversesqrt(dot(celestialRay,celestialRay));
+        vec3 look=celestialRay*inverseLength;
         float footprint=max(length(dFdx(look)),length(dFdy(look)));
         float level=clamp(log2(max(1.,950.*footprint)),0.,2.65);
         // Atmospheric paint contributes nothing below the start of its
@@ -275,8 +339,13 @@ export function paintNightCanopy(
           float lat=asin(clamp(look.y,-1.,1.));
           vec2 starUV=vec2(.5+lon*.159154943,.5+lat*.318309886);
           vec2 angular=starUV+current(look);
-          vec4 flux=textureLod(skyDensity,starUV,2.73);
-          vec3 sky=paintedLight(flux,angular,look,atmosphere(angular,look),level);
+          // The atmosphere and the local radiance probe are horizon-fixed.
+          // Only incident starlight follows the sidereal rotation.
+          vec3 sidereal=chartRay*inverseLength;
+          vec2 chartUV=vec2(.5+atan(sidereal.x,-sidereal.z)*.159154943,
+                            .5+asin(clamp(sidereal.y,-1.,1.))*.318309886);
+          vec4 flux=textureLod(skyDensity,chartUV,2.27);
+          vec3 sky=paintedLight(flux,angular,look,atmosphere(angular,look,flux.r),level);
           sky=deepSky(sky,look,flux,level);
           ${probe?`
           // Low-frequency radiance is the same light reflected by water

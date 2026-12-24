@@ -14,8 +14,10 @@ test("sibling worlds share starlight while local gravity, eccentricity and heati
   const circular=surfaceConditions(withOrbit(0),1);
   const mild=surfaceConditions(withOrbit(.015),1);
   const strong=surfaceConditions(withOrbit(.03),1);
-  assert.equal(circular.equilibrium,host.equilibrium);
-  assert.equal(circular.temperature,host.temperature);
+  const ratio=((1-moon.body.albedo)/(1-system.primary.albedo))**.25;
+  assert.ok(Math.abs(circular.equilibrium/host.equilibrium-ratio)<1e-12);
+  assert.equal(circular.temperature,circular.equilibrium);
+  assert.equal(host.temperature,host.equilibrium);
   assert.equal(circular.tidalFlux,0);
   assert.equal(strong.tidalFlux,4*mild.tidalFlux);
   assert.ok(strong.temperature>mild.temperature && mild.temperature>circular.temperature);
