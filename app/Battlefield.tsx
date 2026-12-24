@@ -315,15 +315,15 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   const [hudDisclosureState, setHudDisclosureState] = useState<HudDisclosureState>({ identity: "", disclosure: null });
   const [wildlifeReaction, setWildlifeReaction] = useState({ memberId: "", message: "", nonce: 0 });
   const [voyage] = useState(() => {
-    const entropy = new Uint32Array(1);
+    const entropy = new Uint32Array(2);
     if (typeof globalThis.crypto?.getRandomValues === "function") globalThis.crypto.getRandomValues(entropy);
-    else entropy[0] = Math.floor(Math.random() * 0xffffffff);
-    return entropy[0];
+    else for(let i=0;i<entropy.length;i++)entropy[i]=Math.floor(Math.random()*2**32);
+    return entropy;
   });
   // Only an explicit new sky, a new voyage or a new shared match may
   // change the masses and tracks. Local time changes the observer instead.
-  const starfieldSeed=stableSeed("chart",matchSeed??voyage,skyEdition);
-  const skySeed=stableSeed("sky",matchSeed??voyage,skyEdition);
+  const starfieldSeed=stableSeed("chart",matchSeed??voyage[0],skyEdition);
+  const skySeed=stableSeed("sky",matchSeed??voyage[1],skyEdition);
   const chart=useMemo(()=>systemChart(starfieldSeed,skySeed),[starfieldSeed,skySeed]);
   const reducedMotion = usePrefersReducedMotion();
   const {
@@ -1473,7 +1473,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
       data-starfield-field-stars={starfieldPlan.counts.field}
       data-starfield-nebula-stars={starfieldPlan.counts.nebula}
       data-sky-seed={skySeed}
-      data-system-id={chart.id}
+      data-system-id={starfieldSeed+"-"+skySeed}
       data-primary-radius={chart.plan.primary.radius}
       data-system-planets={1+chart.plan.siblings.length}
       data-system-moons={2+chart.plan.moons.length}

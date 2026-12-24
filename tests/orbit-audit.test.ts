@@ -104,3 +104,15 @@ test("a valid orbit alone does not qualify a freezing, overheated or airless obs
   p.ocean.opticalDepth=NaN;
   assert.ok(auditOrbit(p).includes("ocean/atmosphere"));
 });
+
+test("synchronous heat screens both rocky and volatile moons, including the navigator",()=>{
+  const p=system();
+  p.moons=[track(2.5e8,.05)];
+  p.navigator=track(3.1e8,.04,orb(7e5,1750));
+  const errors=auditOrbit(p);
+  assert.ok(errors.includes("moon0/heating"));
+  assert.ok(errors.includes("navigator/heating"));
+  p.moons[0].eccentricity=.001;
+  p.navigator.eccentricity=.002;
+  assert.ok(!auditOrbit(p).some(issue=>issue.endsWith("/heating")));
+});

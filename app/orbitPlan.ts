@@ -1,4 +1,5 @@
 import {seededRandom,stableSeed} from "./viewModel";
+import {skyRandom} from "./skyRandom";
 import {auditOrbit} from "./orbitAudit";
 import {orbitStability} from "./orbitStability";
 
@@ -28,7 +29,17 @@ function track(parentMass:number,body:Orb,axis:number,random:Random,kind:"observ
   if(kind!=="planet")body.spinRate=rate;
   if(kind==="observer")return {axis,rate,body,eccentricity:0,phase:0,inclination:0,node:0,periapsis:0};
   const planet=kind==="planet";
-  return {axis,rate,body,eccentricity:(planet?.058:.035)*random()**2,phase:random()*tau,
+  let maxEccentricity=planet?.058:.035;
+  if(!planet){
+    // Invert the same synchronous heating model used for terrain.
+    // Lower-density, volatile-rich satellites tolerate less persistent
+    // heat in this population. Draw inside the interval to avoid a pileup
+    // of identical fluxes right at the boundary.
+    const allowance=body.density<2250?3:50;
+    const fluxPerE2=10.5*.003*GRAVITY*parentMass**2*body.radius**3*rate/(4*Math.PI*axis**6);
+    maxEccentricity=Math.min(maxEccentricity,Math.sqrt(allowance/fluxPerE2));
+  }
+  return {axis,rate,body,eccentricity:maxEccentricity*random()**2,phase:random()*tau,
     inclination:random()*(planet?.083:.134),node:random()*tau,periapsis:random()*tau};
 }
 
@@ -118,14 +129,16 @@ function assemble(random:Random,count:number,giant:boolean,depth:number):OrbitPl
     obliquity:(random()-.5)*.46};
 }
 
-export function orbitPlan(seed:number,depth:number):OrbitPlan{
-  if(!Number.isFinite(seed)||!Number.isFinite(depth))throw RangeError("Invalid system seed or depth");
+export function orbitPlan(seed:number,depth:number,skySeed?:number):OrbitPlan{
+  if(!Number.isFinite(seed)||!Number.isFinite(depth)||(skySeed!==undefined&&!Number.isFinite(skySeed)))throw RangeError("Invalid system seed or depth");
+  const stream=(name:string,i:number)=>skySeed===undefined?
+    seededRandom(stableSeed(seed,name,i)):skyRandom(seed,skySeed,name,i);
   for(let attempt=0;attempt<128;attempt++){
     // Resample the architecture as well as the elements when a tightly
     // packed design cannot pass. Never substitute a stock system.
-    const system=seededRandom(stableSeed(seed,"architecture",Math.floor(attempt/6)));
+    const system=stream("architecture",Math.floor(attempt/6));
     const count=Math.floor(system()*3),giant=system()<.41;
-    const candidate=assemble(seededRandom(stableSeed(seed,"assembly",attempt)),count,giant,
+    const candidate=assemble(stream("assembly",attempt),count,giant,
       Math.max(0,Math.min(1,depth)));
     if(candidate&&!auditOrbit(candidate).length&&!orbitStability(candidate).length)return candidate;
   }

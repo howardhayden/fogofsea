@@ -1405,8 +1405,8 @@ async function belowHorizonSession(page:Page){
   await page.addInitScript(()=>{
     const original=crypto.getRandomValues.bind(crypto);
     crypto.getRandomValues=function<T extends ArrayBufferView>(values:T):T{
-      if(values instanceof Uint32Array && values.length===1){
-        values[0]=2;
+      if(values instanceof Uint32Array && values.length===2){
+        values.set([1242471024,332742827]);
         return values;
       }
       return original(values);

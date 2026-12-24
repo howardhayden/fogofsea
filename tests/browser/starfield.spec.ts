@@ -362,24 +362,24 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   const skyRotation=new Matrix3().fromArray(values);
   expect(skyRotation.determinant()).toBeCloseTo(1,10);
   expect(renderedSeed).toBe(3_455_804_930);
-  expect(skySeed).toBe(877_532_645);
-  await expect(plot).toHaveAttribute("data-starfield-nebulae","20");
+  expect(skySeed).toBe(759_349_512);
+  await expect(plot).toHaveAttribute("data-starfield-nebulae","19");
   await expect(plot).toHaveAttribute("data-starfield-animation", "still");
   const modelComposition = exactWhiteDominantModelComposition(renderedSeed,skySeed,skyRotation);
   expect(modelComposition).toEqual({
     total: 15_360,
     whiteOrNearWhite: 12_110,
-    pureWhite: 5_441,
+    pureWhite: 5_329,
     colorAccents: 3_250,
-    paleGoldLights: 333,
-    jewelFacets: 1_442,
+    paleGoldLights: 326,
+    jewelFacets: 1_441,
     movingLights: 14_880,
     stillLights: 480,
     shiftHzRange: [0.18, 0.48],
     shiftDistanceRange: [2.8, 9.6],
     halo: { radius: 1.5, alphaFactor: 0.26, maximumAlpha: 0.23 },
     radialRange: 315.96,
-    radialQuantiles: [127.107, 155.681, 206.419, 264.635, 325.757, 367.153, 385.6],
+    radialQuantiles: [127.171, 155.722, 206.164, 264.361, 325.729, 367.142, 385.6],
   });
   await testInfo.attach("starfield-model-composition.json", {
     body: JSON.stringify(modelComposition, null, 2),

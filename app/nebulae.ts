@@ -1,7 +1,7 @@
 import { Matrix3, Vector3 } from "three";
 import { galacticFrame } from "./galacticLight";
 import { auditCloud, auditComplexes } from "./nebulaAudit";
-import { seededRandom, stableSeed } from "./viewModel";
+import { skyRandom } from "./skyRandom";
 
 // Parsecs, solar masses, Myr and km/s. A cloud is a short-lived snapshot
 // of a star-forming region. Its mass and photon budgets are physical. The
@@ -84,7 +84,7 @@ function assemble(centre:Vector3,radius:number,draw:()=>number):Cloud{
 }
 
 export function molecularClouds(chartSeed:number,skySeed=chartSeed,rotation?:Matrix3){
-  const draw=seededRandom(stableSeed(chartSeed,skySeed,"local-arm"));
+  const draw=skyRandom(chartSeed,skySeed,"local-arm");
   const count=cloudLimits.minimum+Math.floor(draw()*(cloudLimits.maximum-cloudLimits.minimum+1));
   const local=galacticFrame(chartSeed,skySeed,rotation).basis.transpose();
   const clouds:Cloud[]=[];

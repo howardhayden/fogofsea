@@ -25,7 +25,22 @@ function checkBody(body:Orb,id:string,issues:string[]){
   }
 }
 
-function checkSystem(tracks:Track[],names:string[],mass:number,inner:number,limit:number,margin:number,issues:string[]){
+// A short symplectic screen can miss slow growth when conjunctions
+// repeatedly occur at nearly the same longitude. Skip the 1.5% bands
+// around low-order mean-motion ratios, including 3:2 and 2:1. This
+// conservative game rule excludes some stable resonance islands too.
+function nearCommensurability(a:number,b:number){
+  const ratio=Math.max(a,b)/Math.min(a,b);
+  if(ratio>3.05)return false;
+  for(let q=1;q<=5;q++){
+    const p=Math.round(q*ratio);
+    if(p>q&&p<=q+2&&Math.abs(q*ratio-p)<.015*p)return true;
+  }
+  return false;
+}
+
+function checkSystem(tracks:Track[],names:string[],mass:number,inner:number,limit:number,kind:"moons"|"planets",issues:string[]){
+  const margin=kind==="moons"?5:9;
   for(const [i,track] of tracks.entries()){
     const name=names[i];
     const {axis:a,eccentricity:e,rate,phase,inclination,node,periapsis,body}=track;
@@ -39,7 +54,19 @@ function checkSystem(tracks:Track[],names:string[],mass:number,inner:number,limi
     const near=a*(1-e),far=a*(1+e);
     const radius=body.radius*Math.max(1,body.ringOuter);
     if(near<=inner+radius)issues.push(name+"/contact");
-    if(near<2.44*body.radius*Math.cbrt(mass/body.mass))issues.push(name+"/roche");
+    const roche=2.44*body.radius*Math.cbrt(mass/body.mass);
+    if(near<roche)issues.push(name+"/roche");
+    // Leave additional radial room for eccentricity growth well beyond
+    // the short integration window. Never relax the disruption test.
+    else if(near<1.12*roche)issues.push(name+"/roche-margin");
+    else if(kind==="moons"){
+      // Reconstruct synchronous heat per unit area from mean motion
+      // and reduced mass, independently of the generator's axis law.
+      // These flux limits select mature moons, not universal bounds.
+      const fraction=mass/(mass+body.mass);
+      const flux=21*.003/(8*Math.PI*G)*rate**5*body.radius**3*(fraction*e)**2;
+      if(!(flux<=(body.density<2250?3:50)))issues.push(name+"/heating");
+    }
     if(far>limit)issues.push(name+"/hill");
     if(body.ringOuter && radius>.35*near*Math.cbrt(body.mass/(3*mass)))issues.push(name+"/ring-hill");
     const mu=G*(mass+body.mass);
@@ -56,6 +83,7 @@ function checkSystem(tracks:Track[],names:string[],mass:number,inner:number,limi
       const otherRadius=other.body.radius*Math.max(1,other.body.ringOuter);
       if(gap<=radius+otherRadius)issues.push(names[j]+"+"+name+"/crossing");
       else if(gap<margin*mutual)issues.push(names[j]+"+"+name+"/spacing");
+      else if(nearCommensurability(rate,other.rate))issues.push(names[j]+"+"+name+"/resonance");
     }
   }
 }
@@ -80,7 +108,7 @@ export function auditOrbit(plan:OrbitPlan):string[]{
   if(observer.eccentricity!==0||observer.phase!==0||observer.node!==0||observer.inclination!==0
     ||observer.periapsis!==0||!agrees(observer.body.spinRate,observer.rate))issues.push("observer/lock");
   const satellites=[observer,...moons,navigator];
-  checkSystem(satellites,["observer",...moons.map((_,i)=>"moon"+i),"navigator"],primary.mass,inner,limit,5,issues);
+  checkSystem(satellites,["observer",...moons.map((_,i)=>"moon"+i),"navigator"],primary.mass,inner,limit,"moons",issues);
   // A massive inner moon displaces the planet from the local barycentre.
   // Keep that reflex speed below 3% of each exterior satellite speed so
   // a choice of relative phase cannot invalidate the Kepler approximation.
@@ -93,7 +121,7 @@ export function auditOrbit(plan:OrbitPlan):string[]{
   }
   const rate=Math.sqrt(G*(starMass+primary.mass)/starDistance**3);
   const planet={body:primary,axis:starDistance,rate,eccentricity:0,phase:0,inclination:0,node:0,periapsis:0};
-  checkSystem([planet,...siblings],["primary",...siblings.map((_,i)=>"planet"+i)],starMass,starRadius,Infinity,9,issues);
+  checkSystem([planet,...siblings],["primary",...siblings.map((_,i)=>"planet"+i)],starMass,starRadius,Infinity,"planets",issues);
   auditClimate(plan,issues);
   checkTides(plan,limit,issues);
   return issues;

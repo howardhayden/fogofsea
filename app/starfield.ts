@@ -107,10 +107,10 @@ const STAR_PALETTES = {
     0xf6f0ff,
     0xf0fff9,
     0xffddea,
-    0xd9f3ff,
-    0xe5dcff,
+    0xcceeff,
+    0xd9d5ff,
     0xffe1c7,
-    0xe1ffd6,
+    0xd4ffdb,
     0xfff4b8,
     0x8adfff,
     0xb69aff,
@@ -865,7 +865,10 @@ function createStarBatches(plan: StarfieldPlan, root: THREE.Group, transmission:
       ? STARFIELD_LIMITS.minShiftWorldUnits
         + unitHash(star, 12.43) * (STARFIELD_LIMITS.maxShiftWorldUnits - STARFIELD_LIMITS.minShiftWorldUnits)
       : 0;
-    const prominenceBoost = star.prominence === "jewel" ? 0.1 : 0;
+    // Keep glints legible through the atmosphere. Lift the midtones at
+    // upload time without raising the black point or expanding any halo.
+    const prominenceBoost = star.prominence === "jewel" ? 0.1 :
+      0.32 * star.brightness * (1 - star.brightness);
     baseAlphas[index] = transmission * Math.min(0.98, prominenceBoost + (star.population === "nebula"
       ? 0.39 + star.brightness * 0.57
       : 0.34 + star.brightness * 0.58));

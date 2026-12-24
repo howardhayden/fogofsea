@@ -14,8 +14,8 @@ export interface SystemChart {id:number; plan:OrbitPlan}
 export interface Observation extends SystemChart {frame:SkyFrame; celestial:CelestialState; calendarDate:string}
 export function systemChart(chartSeed:number,skySeed:number):SystemChart {
   const {seed,depth}=vistaDesign(chartSeed,skySeed);
-  const id=stableSeed(seed,"orbit");
-  return {id,plan:orbitPlan(id,depth)};
+  const id=stableSeed(chartSeed,skySeed,"orbit",seed);
+  return {id,plan:orbitPlan(chartSeed,depth,skySeed)};
 }
 
 function horizontal(v:Vector3){

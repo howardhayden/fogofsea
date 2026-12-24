@@ -6,7 +6,7 @@ import {horizontalVector} from "../app/celestial";
 import {orbitPosition,planetRay,projectOrbits,sightline} from "../app/orbitalView";
 import {navigationLight,wanderingPlanets} from "../app/planetLights";
 import {createLowPolyMoon} from "../app/skyDiscs";
-import {getCelestialProminence} from "../app/viewModel";
+import {getCelestialProminence,stableSeed} from "../app/viewModel";
 
 test("solar hours turn one observer without rebuilding its sky or choosing visible satellites",()=>{
   const ray=new Vector3(),check=new Vector3(),seen=new Set<string>();
@@ -85,4 +85,18 @@ test("phase presets advance the local calendar and retain all masses, phases and
     assert.ok(Number.isFinite(key.intensity));
     assert.ok(key.position.clone().normalize().dot(moon)>1-1e-8);
   }
+});
+
+
+test("colliding decoration hashes cannot duplicate the orbital assembly",()=>{
+  // These two real inputs to the original 32-bit design mixer collided.
+  const first=[66484965,2767847182] as const;
+  const second=[4129186286,2507188815] as const;
+  assert.equal(stableSeed("firmament",...first),stableSeed("firmament",...second));
+  const a=systemChart(...first), b=systemChart(...second);
+  assert.notDeepEqual(a.plan.primary,b.plan.primary);
+  assert.notDeepEqual(a.plan.observer,b.plan.observer);
+  assert.notEqual(a.plan.starMass,b.plan.starMass);
+  assert.deepEqual(a,systemChart(...first));
+  assert.notDeepEqual(a.plan.primary,systemChart(first[0],second[1]).plan.primary);
 });
