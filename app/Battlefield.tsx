@@ -1546,119 +1546,121 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
     >
       <div ref={framingArea} className="plot-framing-area" aria-hidden="true" style={{ position: "absolute", left: "var(--battlefield-safe-left, 0px)", right: "var(--battlefield-safe-right, 0px)", height: 0, pointerEvents: "none" }} />
       <div ref={fallbackScene} className="fallback-scene" aria-hidden="true">
-        {fallbackSkyColors && <div className="fallback-warm-sky" style={{
-          background: `radial-gradient(ellipse at ${50 + 85 * Math.sin(fallbackSunAzimuth)}% 95%, rgba(255,195,138,${skyWarmth * (.14 + .18 * Math.max(0, Math.cos(fallbackSunAzimuth)))}), transparent 56%), linear-gradient(180deg, ${fallbackSkyColors[0]}, ${fallbackSkyColors[1]} 64%, ${fallbackSkyColors[2]})`,
-        }} />}
-        <div className="fallback-stars" style={{ opacity: twilightStarTransmission(viewLayer, time) }}>
-          {!canvasReady && nightPaint > 0 && <div className="fallback-night-wash" style={{ opacity: nightPaint * (1 - fallbackTransmission), filter: `brightness(${fallbackExposure ** (1 / 2.2)})` }}>
-            <div style={{ backgroundImage: fallbackPanorama, transform: nightSkyCrop(viewTelemetry.heading, viewTelemetry.elevation) }} />
-          </div>}
-          {fallbackStarNodes}
-        </div>
-        {activeBodyKind === "sun" && celestialProminence.renderInScene && viewLayer !== "subsurface" && (
-          <div className="fallback-sun"
-            data-tangent={solarScale(celestialProminence) * celestialProminence.haloRadius / celestialProminence.distance}
-            style={{ opacity: viewLayer === "stars" ? 1 : Math.exp(-((celestialProminence.distance * atmospherePlan.fog.horizonDensity) ** 2)) }}>
-            <i style={{ width: `${100 * celestialProminence.bodyRadius / celestialProminence.haloRadius}%` }} />
+        <div className="fallback-layers">
+          {fallbackSkyColors && <div className="fallback-warm-sky" style={{
+            background: `radial-gradient(ellipse at ${50 + 85 * Math.sin(fallbackSunAzimuth)}% 95%, rgba(255,195,138,${skyWarmth * (.14 + .18 * Math.max(0, Math.cos(fallbackSunAzimuth)))}), transparent 56%), linear-gradient(180deg, ${fallbackSkyColors[0]}, ${fallbackSkyColors[1]} 64%, ${fallbackSkyColors[2]})`,
+          }} />}
+          <div className="fallback-stars" style={{ opacity: twilightStarTransmission(viewLayer, time) }}>
+            {!canvasReady && nightPaint > 0 && <div className="fallback-night-wash" style={{ opacity: nightPaint * (1 - fallbackTransmission), filter: `brightness(${fallbackExposure ** (1 / 2.2)})` }}>
+              <div style={{ backgroundImage: fallbackPanorama, transform: nightSkyCrop(viewTelemetry.heading, viewTelemetry.elevation) }} />
+            </div>}
+            {fallbackStarNodes}
           </div>
-        )}
-        {auroraVisibleInLayer && <div className="fallback-aurora" style={{ mixBlendMode: "normal" }}>
-          {auroraPlan.bands.map((band, index) => <i key={index} style={{
-            left: `${Math.max(-105, Math.min(78, -23 + band.x * .94))}%`,
-            top: `${Math.max(-22, 37 - band.height * (viewLayer === "surface" ? .81 : .78))}%`,
-            width: `${Math.max(128, band.width * 1.63)}%`,
-            minWidth: 0,
-            height: `${Math.max(23, band.verticalSpan * 4.6)}%`,
-            WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
-            maskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
-            WebkitMaskComposite: "source-in",
-            maskComposite: "intersect",
-            "--aurora-color": `#${band.color.toString(16).padStart(6, "0")}`,
-            "--aurora-accent": `#${band.accentColor.toString(16).padStart(6, "0")}`,
-            "--aurora-lower-edge": `#${band.lowerEdgeColor.toString(16).padStart(6, "0")}`,
-            "--aurora-opacity": Math.min(.94, band.opacity * 1.85) * auroraCurtainStrength(band.layer),
-            "--aurora-duration": `${Math.round(band.primaryPeriod)}s`,
-            "--aurora-phase": `${-band.phase * 3}s`,
-            "--aurora-depth": `${(index - (auroraPlan.bands.length - 1) / 2) * 24}px`,
-            "--aurora-tilt": `${band.tilt}rad`,
-          } as React.CSSProperties}>
-            <canvas key={band.phase} ref={drawFallbackCurtain} data-phase={band.phase}
-              data-color={`#${band.color.toString(16).padStart(6, "0")}`} data-accent={`#${band.accentColor.toString(16).padStart(6, "0")}`}
-              data-lower={`#${band.lowerEdgeColor.toString(16).padStart(6, "0")}`} />
-          </i>)}
-        </div>}
-        <div className={`fallback-clouds ${atmospherePlan.clouds.regime}`}>
-          {atmospherePlan.clouds.masses.map((mass, index) => <i key={index} style={{
-            left: `${Math.max(-18, Math.min(92, 46 + mass.x * 1.75))}%`,
-            top: `${Math.max(1, 38 - mass.y * 2.35)}%`,
-            width: `${Math.max(11, mass.scaleX * 2.5)}%`,
-            height: `${Math.max(5, mass.scaleY * 4.25)}%`,
-            opacity: mass.opacity,
-            "--cloud-duration": `${Math.round(30 + 1 / mass.breathSpeed)}s`,
-            "--cloud-drift-x": `${(atmospherePlan.clouds.driftX >= 0 ? 1 : -1) * (5 + mass.driftScale * 3)}%`,
-            "--cloud-phase": `${-mass.phase * 4}s`,
-          } as React.CSSProperties} />)}
+          {activeBodyKind === "sun" && celestialProminence.renderInScene && viewLayer !== "subsurface" && (
+            <div className="fallback-sun"
+              data-tangent={solarScale(celestialProminence) * celestialProminence.haloRadius / celestialProminence.distance}
+              style={{ opacity: viewLayer === "stars" ? 1 : Math.exp(-((celestialProminence.distance * atmospherePlan.fog.horizonDensity) ** 2)) }}>
+              <i style={{ width: `${100 * celestialProminence.bodyRadius / celestialProminence.haloRadius}%` }} />
+            </div>
+          )}
+          {auroraVisibleInLayer && <div className="fallback-aurora" style={{ mixBlendMode: "normal" }}>
+            {auroraPlan.bands.map((band, index) => <i key={index} style={{
+              left: `${Math.max(-105, Math.min(78, -23 + band.x * .94))}%`,
+              top: `${Math.max(-22, 37 - band.height * (viewLayer === "surface" ? .81 : .78))}%`,
+              width: `${Math.max(128, band.width * 1.63)}%`,
+              minWidth: 0,
+              height: `${Math.max(23, band.verticalSpan * 4.6)}%`,
+              WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
+              maskImage: "linear-gradient(to right, transparent 0%, #000 13%, #000 87%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)",
+              WebkitMaskComposite: "source-in",
+              maskComposite: "intersect",
+              "--aurora-color": `#${band.color.toString(16).padStart(6, "0")}`,
+              "--aurora-accent": `#${band.accentColor.toString(16).padStart(6, "0")}`,
+              "--aurora-lower-edge": `#${band.lowerEdgeColor.toString(16).padStart(6, "0")}`,
+              "--aurora-opacity": Math.min(.94, band.opacity * 1.85) * auroraCurtainStrength(band.layer),
+              "--aurora-duration": `${Math.round(band.primaryPeriod)}s`,
+              "--aurora-phase": `${-band.phase * 3}s`,
+              "--aurora-depth": `${(index - (auroraPlan.bands.length - 1) / 2) * 24}px`,
+              "--aurora-tilt": `${band.tilt}rad`,
+            } as React.CSSProperties}>
+              <canvas key={band.phase} ref={drawFallbackCurtain} data-phase={band.phase}
+                data-color={`#${band.color.toString(16).padStart(6, "0")}`} data-accent={`#${band.accentColor.toString(16).padStart(6, "0")}`}
+                data-lower={`#${band.lowerEdgeColor.toString(16).padStart(6, "0")}`} />
+            </i>)}
+          </div>}
+          <div className={`fallback-clouds ${atmospherePlan.clouds.regime}`}>
+            {atmospherePlan.clouds.masses.map((mass, index) => <i key={index} style={{
+              left: `${Math.max(-18, Math.min(92, 46 + mass.x * 1.75))}%`,
+              top: `${Math.max(1, 38 - mass.y * 2.35)}%`,
+              width: `${Math.max(11, mass.scaleX * 2.5)}%`,
+              height: `${Math.max(5, mass.scaleY * 4.25)}%`,
+              opacity: mass.opacity,
+              "--cloud-duration": `${Math.round(30 + 1 / mass.breathSpeed)}s`,
+              "--cloud-drift-x": `${(atmospherePlan.clouds.driftX >= 0 ? 1 : -1) * (5 + mass.driftScale * 3)}%`,
+              "--cloud-phase": `${-mass.phase * 4}s`,
+            } as React.CSSProperties} />)}
+          </div>
+          <div className={`fallback-fog ${atmospherePlan.fog.classification}`}>
+            {atmospherePlan.fog.banks.map((bank, index) => <i key={index} style={{ left: `${Math.max(-15, Math.min(95, 50 + bank.x * 1.8))}%`, top: `${46 + index * 6}%`, width: `${Math.max(24, bank.scaleX * 4)}%`, opacity: bank.opacity, animationDelay: `${-bank.phase * 2}s` }} />)}
+          </div>
+          <div className="fallback-horizon" />
+          {celestialReflectionVisible && <div className={`fallback-celestial-reflection ${activeBodyKind}`} style={{ opacity: Math.sqrt(activeBodyBrightness) }}><i /><i /><i /><i /><i /></div>}
+          <div className={`fallback-waves ${storming ? "storm" : precipitation}`} style={{ "--wave-duration": `${Math.max(2.8, 8 / wavePlan.components[0].angularSpeed)}s` } as React.CSSProperties} />
+          {storming && lightningCapable && <i className="fallback-lightning" />}
+          <div className="fallback-grid" style={{ transform: `rotateX(64deg) rotateZ(${-viewTelemetry.heading}deg)` }} />
+          {climate !== "ocean" && (viewLayer === "air" || viewLayer === "surface") && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
+          {fallbackUnits}
+          <div className="fallback-sea-life">
+            {opticsLayer==="subsurface" && Array.from({ length: lifeProfile.solitaryCount + schools }, (_, index) => <i className={index < lifeProfile.solitaryCount ? "solitary" : "schooling"} key={index} style={{ left: `${12 + ((index * 23) % 76)}%`, top: `${24 + ((index * 17) % 57)}%`, animationDelay: `${-(index % 9) * 0.7}s` }} />)}
+          </div>
+          <div className="fallback-wildlife">
+            {visibleWildlife.map((animal, index) => animal.medium === "ice" && <b
+              key={`support-${animal.id}`}
+              className="wildlife-support"
+              style={{
+                left: `${Math.max(4, Math.min(94, 50 + animal.x * 2.1))}%`,
+                top: `${59 + ((index * 7) % 20)}%`,
+                transform: `translate(-24px, ${animal.kind === "seal" ? 5 : 10}px)`,
+              }}
+            />)}
+            {visibleWildlife.map((animal, index) => <i
+              className={`wildlife-creature wildlife-${animal.kind} wildlife-${animal.medium}${animal.restingPose ? " wildlife-resting" : ""}${wildlifeReaction.memberId === animal.id ? " reacting" : ""}`}
+              key={`${animal.groupId}-${animal.id}-${wildlifeReaction.memberId === animal.id ? wildlifeReaction.nonce : 0}`}
+              onClick={() => reactToWildlife(animal)}
+              style={{
+                left: `${Math.max(4, Math.min(94, 50 + animal.x * 2.1))}%`,
+                top: `${animal.medium === "air" ? Math.max(8, Math.min(52, 55 - animal.y * 3.8)) : animal.medium === "subsurface" ? Math.max(38, Math.min(88, 48 + animal.depth * 8)) : 59 + ((index * 7) % 20)}%`,
+                // CSS fallback silhouettes already encode species size in their
+                // native dimensions. This narrow display range preserves those
+                // proportions while the WebGL avatar uses the scene scale.
+                "--wildlife-scale": Math.max(0.46, Math.min(0.66, 0.42 + animal.scale * 0.45)).toFixed(2),
+                "--wildlife-duration": `${Math.round(10 + 1 / animal.speed)}s`,
+                "--wildlife-delay": `${(-animal.phase * 2).toFixed(1)}s`,
+              } as React.CSSProperties}
+            />)}
+          </div>
+          {visibleUnknownContacts.map((contact, index) => (
+            <i
+              className={`fallback-contact contact-${contact.domain}`}
+              key={`${contact.domain}-${index}`}
+              style={{
+                left: `${Math.max(5, Math.min(94, 50 + contact.x * 2.9))}%`,
+                top: `${contact.domain === "air" ? 18 + ((index * 13) % 24) : contact.domain === "surface" ? 42 + ((index * 17) % 31) : 52 + ((index * 19) % 30)}%`,
+                transform: `scale(${contact.scale}) rotate(${contact.heading}rad)`,
+              }}
+            />
+          ))}
+          {precipitation !== "none" && viewLayerSupportsFallingPrecipitation(viewLayer) && <div className={`fallback-weather ${precipitation} weather-tier-${atmospherePlan.precipitation.tier} ${atmospherePlan.precipitation.presentation}`}>
+            {atmospherePlan.precipitation.cells.map((cell, index) => <i key={index} style={{
+              left: `${Math.max(-8, Math.min(94, 46 + cell.x * 1.75 - cell.spreadX * 1.35))}%`,
+              top: `${Math.max(8, Math.min(46, 47 - cell.cloudBaseY * 2.35))}%`,
+              width: `${Math.max(13, cell.spreadX * 2.7)}%`,
+              "--weather-flake-size": `${Math.max(2.6, atmospherePlan.precipitation.particleSize * 0.72).toFixed(1)}px`,
+              "--weather-density": `${Math.max(6, 29 - atmospherePlan.precipitation.tier * 4.2).toFixed(1)}px`,
+              "--weather-phase": `${-(index * 0.47 + cell.driftScale).toFixed(2)}s`,
+            } as React.CSSProperties} />)}
+          </div>}
         </div>
-        <div className={`fallback-fog ${atmospherePlan.fog.classification}`}>
-          {atmospherePlan.fog.banks.map((bank, index) => <i key={index} style={{ left: `${Math.max(-15, Math.min(95, 50 + bank.x * 1.8))}%`, top: `${46 + index * 6}%`, width: `${Math.max(24, bank.scaleX * 4)}%`, opacity: bank.opacity, animationDelay: `${-bank.phase * 2}s` }} />)}
-        </div>
-        <div className="fallback-horizon" />
-        {celestialReflectionVisible && <div className={`fallback-celestial-reflection ${activeBodyKind}`} style={{ opacity: Math.sqrt(activeBodyBrightness) }}><i /><i /><i /><i /><i /></div>}
-        <div className={`fallback-waves ${storming ? "storm" : precipitation}`} style={{ "--wave-duration": `${Math.max(2.8, 8 / wavePlan.components[0].angularSpeed)}s` } as React.CSSProperties} />
-        {storming && lightningCapable && <i className="fallback-lightning" />}
-        <div className="fallback-grid" style={{ transform: `rotateX(64deg) rotateZ(${-viewTelemetry.heading}deg)` }} />
-        {climate !== "ocean" && (viewLayer === "air" || viewLayer === "surface") && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
-        {fallbackUnits}
-        <div className="fallback-sea-life">
-          {opticsLayer==="subsurface" && Array.from({ length: lifeProfile.solitaryCount + schools }, (_, index) => <i className={index < lifeProfile.solitaryCount ? "solitary" : "schooling"} key={index} style={{ left: `${12 + ((index * 23) % 76)}%`, top: `${24 + ((index * 17) % 57)}%`, animationDelay: `${-(index % 9) * 0.7}s` }} />)}
-        </div>
-        <div className="fallback-wildlife">
-          {visibleWildlife.map((animal, index) => animal.medium === "ice" && <b
-            key={`support-${animal.id}`}
-            className="wildlife-support"
-            style={{
-              left: `${Math.max(4, Math.min(94, 50 + animal.x * 2.1))}%`,
-              top: `${59 + ((index * 7) % 20)}%`,
-              transform: `translate(-24px, ${animal.kind === "seal" ? 5 : 10}px)`,
-            }}
-          />)}
-          {visibleWildlife.map((animal, index) => <i
-            className={`wildlife-creature wildlife-${animal.kind} wildlife-${animal.medium}${animal.restingPose ? " wildlife-resting" : ""}${wildlifeReaction.memberId === animal.id ? " reacting" : ""}`}
-            key={`${animal.groupId}-${animal.id}-${wildlifeReaction.memberId === animal.id ? wildlifeReaction.nonce : 0}`}
-            onClick={() => reactToWildlife(animal)}
-            style={{
-              left: `${Math.max(4, Math.min(94, 50 + animal.x * 2.1))}%`,
-              top: `${animal.medium === "air" ? Math.max(8, Math.min(52, 55 - animal.y * 3.8)) : animal.medium === "subsurface" ? Math.max(38, Math.min(88, 48 + animal.depth * 8)) : 59 + ((index * 7) % 20)}%`,
-              // CSS fallback silhouettes already encode species size in their
-              // native dimensions. This narrow display range preserves those
-              // proportions while the WebGL avatar uses the scene scale.
-              "--wildlife-scale": Math.max(0.46, Math.min(0.66, 0.42 + animal.scale * 0.45)).toFixed(2),
-              "--wildlife-duration": `${Math.round(10 + 1 / animal.speed)}s`,
-              "--wildlife-delay": `${(-animal.phase * 2).toFixed(1)}s`,
-            } as React.CSSProperties}
-          />)}
-        </div>
-        {visibleUnknownContacts.map((contact, index) => (
-          <i
-            className={`fallback-contact contact-${contact.domain}`}
-            key={`${contact.domain}-${index}`}
-            style={{
-              left: `${Math.max(5, Math.min(94, 50 + contact.x * 2.9))}%`,
-              top: `${contact.domain === "air" ? 18 + ((index * 13) % 24) : contact.domain === "surface" ? 42 + ((index * 17) % 31) : 52 + ((index * 19) % 30)}%`,
-              transform: `scale(${contact.scale}) rotate(${contact.heading}rad)`,
-            }}
-          />
-        ))}
-        {precipitation !== "none" && viewLayerSupportsFallingPrecipitation(viewLayer) && <div className={`fallback-weather ${precipitation} weather-tier-${atmospherePlan.precipitation.tier} ${atmospherePlan.precipitation.presentation}`}>
-          {atmospherePlan.precipitation.cells.map((cell, index) => <i key={index} style={{
-            left: `${Math.max(-8, Math.min(94, 46 + cell.x * 1.75 - cell.spreadX * 1.35))}%`,
-            top: `${Math.max(8, Math.min(46, 47 - cell.cloudBaseY * 2.35))}%`,
-            width: `${Math.max(13, cell.spreadX * 2.7)}%`,
-            "--weather-flake-size": `${Math.max(2.6, atmospherePlan.precipitation.particleSize * 0.72).toFixed(1)}px`,
-            "--weather-density": `${Math.max(6, 29 - atmospherePlan.precipitation.tier * 4.2).toFixed(1)}px`,
-            "--weather-phase": `${-(index * 0.47 + cell.driftScale).toFixed(2)}s`,
-          } as React.CSSProperties} />)}
-        </div>}
       </div>
 
       {subject && !(trials && viewLayer==="surface" && surfaceType && deckChoice) && <div className="subject-controls">

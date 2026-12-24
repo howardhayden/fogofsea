@@ -353,7 +353,7 @@ test("a retained canvas skips hidden hull projections and restores control throu
   test.skip(info.project.name !== "desktop-chromium", "The same renderer handles compact views.");
   test.setTimeout(120_000);
   const plot = await openShipPlot(page, "webgl");
-  const fallback = plot.locator(".fallback-scene");
+  const fallback = plot.locator(".fallback-scene > .fallback-layers");
   const hull = fallback.locator(".fallback-ship");
   const canvas = plot.locator(":scope > canvas");
   await expect(fallback).toHaveCSS("display", "none");
