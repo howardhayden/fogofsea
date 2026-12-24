@@ -5,6 +5,11 @@ const browserExecutable = process.env.FOG_TEST_BROWSER_PATH;
 export default defineConfig({
   testDir: "./tests/browser",
   fullyParallel: false,
+  // Shader linking and the first readback on a CPU renderer can occupy
+  // several seconds before control returns to the browser. Explicit
+  // deadlines on individual interactions still take precedence.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   // Shared CI browser-rendering resources must not make unrelated scenarios
   // compete for one test's 90-second action budget. Keep local defaults.
   workers: process.env.CI ? 1 : undefined,

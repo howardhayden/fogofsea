@@ -260,7 +260,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   const transferRef=useRef<ViewTransfer|null>(null);
   const beginTransfer=useRef<((from:ViewLayer,to:ViewLayer,gesture:boolean)=>void)|null>(null);
   const updateWaterContacts = useRef<((layer: "surface" | "air") => void) | null>(null);
-  const formationMotion = useRef<{ exerciseId: number; state: FormationMotionState } | null>(null);
+  const formationMotion = useRef<{ exerciseId: number; state: FormationMotionState; reduced: boolean; plan: ReturnType<typeof createFormationPlan> } | null>(null);
   const presentationElapsed = useRef(0);
   const eventStart=useRef(0);
   useEffect(()=>{
@@ -343,8 +343,24 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
   },[surfaceType,viewLayer,drill]);
   const focusSubject = viewLayer === "subsurface" && formationPlan.some(unit => unit.domain === "subsurface")
     ? "submarine" : formationPlan.some(unit => unit.domain === "surface") ? "ship" : null;
-  const fallbackFleet = formationPlan.filter((unit) => unit.domain !== "air" && viewLayer !== "stars" && (viewLayer !== "subsurface" || unit.domain === "subsurface"));
-  const fallbackAircraft = formationPlan.filter((unit) => unit.domain === "air" && viewLayer !== "subsurface" && viewLayer !== "stars");
+  // Stars already hides the maritime fallback with CSS. Keep the same
+  // nodes ready for restoration instead of unmounting the fleet and its
+  // wake, hull and bridge parts on every sky transfer or telemetry tick.
+  const underwater = viewLayer === "subsurface";
+  const fallbackUnits = useMemo(() => {
+    const fallbackFleet = formationPlan.filter(unit => unit.domain !== "air" && (!underwater || unit.domain === "subsurface"));
+    const fallbackAircraft = underwater ? [] : formationPlan.filter(unit => unit.domain === "air");
+    return <>
+        {fallbackFleet.map((unit) => (
+          <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
+            <i className="wake-port" /><i className="wake-starboard" /><span className="hull" /><span className="deck" /><span className="bridge" />
+          </i>
+        ))}
+        {fallbackAircraft.map((unit) => (
+          <i key={unit.key} data-unit-id={unit.key} className={`fallback-aircraft ${ROTORCRAFT.includes(unit.type) ? "rotor" : "wing"}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${49 - unit.position[1] * 3.6 + unit.position[2] * 1.1}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }} />
+        ))}
+    </>;
+  }, [formationPlan, underwater]);
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
   const aircraftCount = useMemo(() => Object.values(displayedAirWing).reduce((sum, count) => sum + count, 0), [displayedAirWing]);
   const celestial = useMemo(() => getCelestialState(scenarioDate, time, observerLatitude, observerLongitude), [scenarioDate, time, observerLatitude, observerLongitude]);
@@ -552,7 +568,12 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
     const fallback = fallbackScene.current;
     if (!container || !fallback || !framingArea.current) return;
     const previousFormation = formationMotion.current?.exerciseId === exerciseId ? formationMotion.current.state : undefined;
-    const motionState = reconcileFormationMotion(previousFormation, formationPlan, presentationElapsed.current, reducedMotion);
+    // Routes are sampled at presentation time. A camera change has no new
+    // arrivals, so retain the transition objects and their original clocks.
+    const motionState = previousFormation && formationMotion.current?.plan === formationPlan
+      && formationMotion.current.reduced === reducedMotion
+      ? previousFormation
+      : reconcileFormationMotion(previousFormation, formationPlan, presentationElapsed.current, reducedMotion);
     if (trials) {
       const roster=formationPlan.map(u=>u.key).join("|");
       if (trialFlight.current.key!==roster) {
@@ -562,10 +583,11 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
         trialFlight.current.run++;
       }
     }
-    formationMotion.current = { exerciseId, state: motionState };
+    formationMotion.current = { exerciseId, state: motionState, plan: formationPlan, reduced: reducedMotion };
     const camera = createPlotCamera(container.clientWidth, container.clientHeight);
     if(trials && aboveWater(activeLayer.current)) camera.near=.025;
     const navigation = createPlotNavigation({ container, framingArea: framingArea.current, fallback, camera,
+      activeCanvas: container.dataset.webgl === "ready" ? rendererRef.current?.domElement : undefined,
       trials, skyTarget:activeBody, live:!!live, layer: viewRequest.layer, zoomLayer: activeLayer.current, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
       leaveSubject:()=>inspect(null), onZoomLayer: reportLayer, onLayerStep: direction => chooseLayer(nextViewLayer(activeLayer.current, direction)),
       onInterrupt:()=>transferRef.current?.interrupt(presentationElapsed.current),
@@ -1586,14 +1608,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
         {storming && lightningCapable && <i className="fallback-lightning" />}
         <div className="fallback-grid" style={{ transform: `rotateX(64deg) rotateZ(${-viewTelemetry.heading}deg)` }} />
         {climate !== "ocean" && (viewLayer === "air" || viewLayer === "surface") && Array.from({ length: 9 }, (_, index) => <i className={`ice-floe ice-${index + 1}`} key={index} />)}
-        {fallbackFleet.map((unit) => (
-          <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
-            <i className="wake-port" /><i className="wake-starboard" /><span className="hull" /><span className="deck" /><span className="bridge" />
-          </i>
-        ))}
-        {fallbackAircraft.map((unit) => (
-          <i key={unit.key} data-unit-id={unit.key} className={`fallback-aircraft ${ROTORCRAFT.includes(unit.type) ? "rotor" : "wing"}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${49 - unit.position[1] * 3.6 + unit.position[2] * 1.1}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }} />
-        ))}
+        {fallbackUnits}
         <div className="fallback-sea-life">
           {opticsLayer==="subsurface" && Array.from({ length: lifeProfile.solitaryCount + schools }, (_, index) => <i className={index < lifeProfile.solitaryCount ? "solitary" : "schooling"} key={index} style={{ left: `${12 + ((index * 23) % 76)}%`, top: `${24 + ((index * 17) % 57)}%`, animationDelay: `${-(index % 9) * 0.7}s` }} />)}
         </div>

@@ -520,7 +520,7 @@ async function openGlobalTool(page: Page, name: "ACADEMY" | "SAVE / LOAD" | "FIE
 }
 
 test("visible interface text remains in its owning surface at release breakpoints, themes, and effective 200% zoom", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 300_000 : 120_000);
   test.skip(testInfo.project.name !== "desktop-chromium", "One browser project drives the complete responsive matrix");
   await openSession(page);
   const evidence: unknown[] = [];

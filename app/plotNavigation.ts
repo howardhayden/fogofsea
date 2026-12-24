@@ -226,6 +226,7 @@ export function createPlotNavigation(options: {
   container: HTMLElement;
   framingArea: HTMLElement;
   fallback: HTMLElement;
+  activeCanvas?: HTMLCanvasElement;
   camera: THREE.PerspectiveCamera;
   layer: ViewLayer;
   memory: PlotViewMemory;
@@ -260,7 +261,7 @@ export function createPlotNavigation(options: {
   const focusUnit = () => zoomLayer === "subsurface" && submarine ? submarine : ship;
   const defaultPose = orbitPose(new THREE.Vector3(...config.camera), new THREE.Vector3(...config.target));
   const start = memory.last?.pose ?? saved?.pose ?? defaultPose;
-  const controls = new OrbitControls(camera, fallback);
+  const controls = new OrbitControls(camera, options.activeCanvas ?? fallback);
   controls.enablePan = false;
   controls.enableDamping = !reduced;
   controls.dampingFactor = 0.18;
@@ -320,11 +321,14 @@ export function createPlotNavigation(options: {
   const sunRay = skyTarget?.aboveHorizon ? horizontalVector(skyTarget.azimuth, skyTarget.altitude) : null;
   let fallbackSun: HTMLElement | undefined;
   function refreshFallback() {
+    // The retained canvas already owns input on a normal camera transfer.
+    // Query the current DOM only when we actually need its projected poses.
+    if (controls.domElement !== fallback) return;
     fallbackSun = sunRay ? fallback.querySelectorAll<HTMLElement>(".fallback-sun")[0] : undefined;
     fallbackUnits = Array.from(fallback.querySelectorAll<HTMLElement>("[data-unit-id]"), element => ({
       element, unit: motion.get(element.dataset.unitId!)?.target,
     }));
-    if (initialized && controls.domElement === fallback) report();
+    if (initialized) report();
   }
   refreshFallback();
 
@@ -336,6 +340,9 @@ export function createPlotNavigation(options: {
     const telemetry = { ...viewTelemetryFromDirection(direction.x, direction.y, direction.z), distance };
     options.onTelemetry(telemetry);
     if (controls.domElement === fallback) {
+      // Never interleave style writes and client-size reads for every hull.
+      const halfWidth = container.clientWidth * 0.5;
+      const halfHeight = container.clientHeight * 0.5;
       const horizontal = Math.hypot(direction.x, direction.z);
       const horizon = 50 + 50 * direction.y / (horizontal * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       fallback.style.setProperty("--plot-horizon", `${THREE.MathUtils.clamp(horizon, -100, 100).toFixed(2)}%`);
@@ -345,7 +352,7 @@ export function createPlotNavigation(options: {
         const depth = -projected.z;
         fallbackSun.hidden = depth < .05;
         if (!fallbackSun.hidden) {
-          const diameter = Number(fallbackSun.dataset.tangent) * container.clientHeight * camera.projectionMatrix.elements[5] / depth;
+          const diameter = Number(fallbackSun.dataset.tangent) * (2 * halfHeight) * camera.projectionMatrix.elements[5] / depth;
           projected.applyMatrix4(camera.projectionMatrix);
           fallbackSun.style.left = `${(1 + projected.x) * 50}%`;
           fallbackSun.style.top = `${(1 - projected.y) * 50}%`;
@@ -357,8 +364,8 @@ export function createPlotNavigation(options: {
         worldPoint.fromArray(unit.position);
         projected.copy(worldPoint).project(camera);
         bow.set(Math.cos(unit.heading), 0, -Math.sin(unit.heading)).add(worldPoint).project(camera);
-        const dx = (bow.x - projected.x) * container.clientWidth / 2;
-        const dy = -(bow.y - projected.y) * container.clientHeight / 2;
+        const dx = (bow.x - projected.x) * halfWidth;
+        const dy = -(bow.y - projected.y) * halfHeight;
         const angle = Math.atan2(dy, dx);
         element.style.left = `${(projected.x + 1) * 50}%`;
         element.style.top = `${(1 - projected.y) * 50}%`;
@@ -852,7 +859,8 @@ export function createPlotNavigation(options: {
       if (controls.domElement === element) return;
       controls.disconnect();
       controls.connect(element);
-      report();
+      if (element === fallback) refreshFallback();
+      else report();
     },
     focus,
     get automaticFlight(){ return automaticFlight; },

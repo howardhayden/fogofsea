@@ -349,3 +349,41 @@ for (const renderer of ["webgl", "fallback"] as const) {
     }
   });
 }
+test("a retained canvas skips hidden hull projections and restores control through context loss", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "The same renderer handles compact views.");
+  test.setTimeout(120_000);
+  const plot = await openShipPlot(page, "webgl");
+  const fallback = plot.locator(".fallback-scene");
+  const hull = fallback.locator(".fallback-ship");
+  const canvas = plot.locator(":scope > canvas");
+  await expect(fallback).toHaveCSS("display", "none");
+  const initial = await hull.elementHandle();
+  const pose = await hull.getAttribute("style");
+  await selectPlotLayer(page, "stars");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "stars", {timeout: 15_000});
+  await selectPlotLayer(page, "surface");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "surface", {timeout: 15_000});
+  await expect(hull).toHaveCount(1);
+  expect(await hull.evaluate((el, before) => el === before, initial)).toBe(true);
+  expect(await hull.getAttribute("style")).toBe(pose);
+
+  const extension = await canvas.evaluateHandle(el => {
+    const context = (el as HTMLCanvasElement).getContext("webgl2");
+    const extension = context?.getExtension("WEBGL_lose_context");
+    if (!extension) throw new Error("Missing WEBGL_lose_context");
+    extension.loseContext();
+    return extension;
+  });
+  await expect(plot).toHaveAttribute("data-webgl", "unavailable");
+  await expect(hull).toBeVisible();
+  const position = await hull.getAttribute("style");
+  await plot.press("ArrowRight");
+  await expect.poll(() => hull.getAttribute("style")).not.toBe(position);
+  await extension.evaluate(ext => ext.restoreContext());
+  await expect(plot).toHaveAttribute("data-webgl", "ready", {timeout: 30_000});
+  await expect(fallback).toHaveCSS("display", "none");
+  await expect(canvas).toHaveCount(1);
+  await expect(plot).toHaveAttribute("data-formation-visible", "1");
+  await extension.dispose();
+  await initial.dispose();
+});

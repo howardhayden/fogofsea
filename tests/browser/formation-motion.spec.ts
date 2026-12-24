@@ -113,7 +113,8 @@ async function unitIdentities(page: Page) {
 
 async function expectRenderedCount(page: Page, count: number) {
   const plot = page.locator(".battlefield-canvas");
-  await expect(plot).toHaveAttribute("data-webgl", "ready");
+  // Cold starts also load the lazy scene and compile the first WebGL program.
+  await expect(plot).toHaveAttribute("data-webgl", "ready", {timeout: 30_000});
   await expect(plot).toHaveAttribute("data-formation-units", String(count), { timeout: 15_000 });
   await expect(plot).toHaveAttribute("data-formation-visible", String(count), { timeout: 15_000 });
   const ids = await unitIdentities(page);
@@ -153,7 +154,7 @@ async function expectObservedMovement(page: Page, units: number, after: number) 
     window as typeof window & { __formationProbe: FormationBrowserProbe }
   ).__formationProbe.transitions.slice(start).filter((sample) => sample.units === expectedUnits && sample.moving > 0).length, {
     expectedUnits: units, start: after,
-  })).toBeGreaterThan(0);
+  }), { timeout: 30_000 }).toBeGreaterThan(0);
 }
 
 async function retainTransitionEvidence(page: Page, testInfo: TestInfo, domain: string, details: Record<string, unknown>, errors: string[]) {
@@ -206,9 +207,9 @@ for (const domain of ["surface", "air"] as const) {
 // combined workflow. Separate budgets keep software-rendering work in earlier
 // domains from exhausting the final domain's deadline; assertions stay intact.
 test("surface additions during a maneuver retain identities and settle in the rendered view", async ({ page }, testInfo) => {
-  // Leave time for the software GPU to present all three evidence frames.
-  // Formation readiness and settling retain their own 15-second deadlines.
-  test.setTimeout(process.env.CI ? 300_000 : 180_000);
+  // The software GPU can spend minutes capturing animated night lighting.
+  // Keep the individual identity, motion, settling and pixel assertions.
+  test.setTimeout(process.env.CI ? 420_000 : 180_000);
   const errors = await prepareBrowser(page);
   await openForceDesign(page);
   await addUnits(page, "Fleet aviation ship", 1);
@@ -219,20 +220,42 @@ test("surface additions during a maneuver retain identities and settle in the re
   await expect(page.locator(".battlefield-canvas")).toHaveAttribute("data-render-scheduling", "animated");
   const surfaceMark = await movementMark(page);
   await mobileDestination(page, "FORCE DESIGN");
-  await addUnits(page, "Fleet aviation ship", 1);
-  await mobileDestination(page, "VISUALIZATION");
-  await expectObservedMovement(page, 2, surfaceMark);
-  const beforeNavigation = await page.locator(".battlefield-canvas").evaluate((plot) => ({
-    units: Number((plot as HTMLElement).dataset.formationUnits ?? 0),
-    moving: Number((plot as HTMLElement).dataset.formationMoving ?? 0),
-  }));
-  expect(beforeNavigation.units).toBe(2);
-  expect(beforeNavigation.moving).toBeGreaterThan(0);
-  await mobileDestination(page, "FORCE DESIGN");
-  // Read the live moving state and activate the ordinary add button in the
-  // same browser task, before screenshot/CDP work can outlast this maneuver.
-  const interruptedAt = await page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true }).evaluate((button) => {
-    const plot = document.querySelector<HTMLElement>(".battlefield-canvas");
+  const compact = (page.viewportSize()?.width ?? 1_000) <= 760;
+  const add = page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true });
+  let beforeNavigation;
+  if (compact) {
+    await addUnits(page, "Fleet aviation ship", 1);
+    await mobileDestination(page, "VISUALIZATION");
+    await expectObservedMovement(page, 2, surfaceMark);
+    beforeNavigation = await page.locator(".battlefield-canvas").evaluate((plot) => ({
+      units: Number((plot as HTMLElement).dataset.formationUnits ?? 0),
+      moving: Number((plot as HTMLElement).dataset.formationMoving ?? 0),
+    }));
+    await mobileDestination(page, "FORCE DESIGN");
+  }
+  // Desktop keeps the add button next to the live plot. Observe the two
+  // moving hulls and issue the third order on the first matching draw.
+  // A round trip through the test driver can outlast that entire maneuver.
+  const interruptedAt = await add.evaluate(async (button, compact) => {
+    const plot = document.querySelector<HTMLElement>(".battlefield-canvas")!;
+    if (!compact) {
+      await new Promise<void>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          if (plot.dataset.formationUnits !== "2" || plot.dataset.formationVisible !== "2"
+              || !(Number(plot.dataset.formationMoving) > 0)) return;
+          observer.disconnect();
+          clearTimeout(deadline);
+          resolve();
+        });
+        const deadline = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error("Both hulls did not appear in frame during the maneuver"));
+        }, 30_000);
+        observer.observe(plot, { attributes: true, attributeFilter:
+          ["data-formation-units", "data-formation-visible", "data-formation-moving"] });
+        (button as HTMLButtonElement).click();
+      });
+    }
     const snapshot = {
       units: plot?.dataset.formationUnits === undefined ? null : Number(plot.dataset.formationUnits),
       moving: plot?.dataset.formationMoving === undefined ? null : Number(plot.dataset.formationMoving),
@@ -241,7 +264,10 @@ test("surface additions during a maneuver retain identities and settle in the re
     };
     (button as HTMLButtonElement).click();
     return snapshot;
-  });
+  }, compact);
+  beforeNavigation ??= { units: interruptedAt.units, moving: interruptedAt.moving };
+  expect(beforeNavigation.units).toBe(2);
+  expect(beforeNavigation.moving).toBeGreaterThan(0);
   if ((page.viewportSize()?.width ?? 1_000) > 760) {
     expect(interruptedAt.units).toBe(2);
     expect(interruptedAt.moving).toBeGreaterThan(0);
@@ -274,7 +300,7 @@ test("surface additions during a maneuver retain identities and settle in the re
 });
 
 test("aircraft additions retain identities while rotorcraft settle and fixed wings keep patrolling", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(process.env.CI ? 360_000 : 180_000);
   const errors = await prepareBrowser(page);
   await openForceDesign(page);
   await addUnits(page, "Fleet aviation ship", 3);
@@ -307,7 +333,7 @@ test("aircraft additions retain identities while rotorcraft settle and fixed win
 });
 
 test("submarine additions retain identities and settle in the rendered subsurface view", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(process.env.CI ? 360_000 : 180_000);
   const errors = await prepareBrowser(page);
   await openForceDesign(page);
   // Recreate the completed surface and air rosters without spending this
@@ -344,7 +370,7 @@ test("submarine additions retain identities and settle in the rendered subsurfac
 });
 
 test("fixed-wing patrol resumes after reduced-motion changes while rotorcraft can hover", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 360_000 : 180_000);
   const errors = await prepareBrowser(page);
   await openForceDesign(page);
   await addUnits(page, "Fleet aviation ship", 1);

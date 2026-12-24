@@ -155,6 +155,7 @@ async function changedPixelCount(page: Page, first: string, second: string) {
 }
 
 test("surface waves expose a bounded screen-reader model and animate only when motion is allowed", async ({ page }) => {
+  test.setTimeout(process.env.CI ? 180_000 : 90_000);
   await openSession(page);
   const plot = page.locator(".battlefield-canvas.layer-surface");
   await expect(plot).toHaveAttribute("data-rendered-layer", "surface");
@@ -192,9 +193,10 @@ test("surface waves expose a bounded screen-reader model and animate only when m
   await expect(plot).toHaveAttribute("data-render-scheduling", "event-driven");
   expect(await page.locator(".fallback-waves").evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
 
+  // Resume the same sea so different generated sessions cannot be mistaken
+  // for motion. This also exercises the live reduced-motion listener.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await openSession(page);
-  const movingPlot = page.locator(".battlefield-canvas.layer-surface");
+  const movingPlot = plot;
   await expect(movingPlot).toHaveAttribute("data-render-scheduling", "animated");
   const movingCanvas = movingPlot.locator(":scope > canvas");
   const movingBefore = await cleanCanvasCapture(movingCanvas);
@@ -464,7 +466,7 @@ test("regional wildlife is bounded environmental scenery and never a tactical co
 });
 
 test("selected operational subjects breathe faintly while stars remain a separate motion channel", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(process.env.CI ? 180_000 : 90_000);
   const shaderErrors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error" && /shader|webgl program|gl_invalid/i.test(message.text())) shaderErrors.push(message.text());
@@ -472,7 +474,7 @@ test("selected operational subjects breathe faintly while stars remain a separat
   await openSession(page);
   await addOneVisibleVesselOnDesktop(page);
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  let plot = page.locator(".battlefield-canvas.layer-surface");
+  const plot = page.locator(".battlefield-canvas.layer-surface");
   await expect(plot).toHaveAttribute("data-dream-emission", "still");
   await expect(plot).toHaveAttribute("data-dream-emission-halo", "shape-derived-radial-convolution");
   await expect(plot).toHaveAttribute("data-dream-emission-occlusion", "scene-depth-fog-waves");
@@ -492,11 +494,11 @@ test("selected operational subjects breathe faintly while stars remain a separat
   await expect(plot).toHaveAttribute("data-dream-emission-halo", "none");
   await expect(plot.locator(".fallback-dream-halo")).toHaveCount(0);
 
+  // Preserve the hull, weather and camera across both lighting states.
+  // Rebuilding a fleet with animation running hides preference-change bugs.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await openSession(page);
-  await addOneVisibleVesselOnDesktop(page);
+  await expect(plot).toHaveAttribute("data-render-scheduling", "animated");
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  plot = page.locator(".battlefield-canvas.layer-surface");
   await expect(plot).toHaveAttribute("data-dream-emission", "breathing");
   await expect(plot.locator(".fallback-dream-halo")).toHaveCount(0);
   await expect(plot).toHaveAttribute("data-dream-emission-halo", "shape-derived-radial-convolution");

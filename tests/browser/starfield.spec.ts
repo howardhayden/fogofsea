@@ -653,10 +653,10 @@ test("dawn and dusk always retain a visible brightest-star cohort", async ({ pag
 
 test("reduced motion freezes fallback and WebGL star animation while no-preference allows emphatic bounded motion", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Desktop media-preference assertion");
-  test.setTimeout(90_000);
+  test.setTimeout(process.env.CI ? 180_000 : 90_000);
   await openSession(page);
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  let plot = await openStars(page);
+  const plot = await openStars(page);
   await expect(plot).toHaveAttribute("data-starfield-animation", "still");
   const reducedCanvas = plot.locator(":scope > canvas");
   const reducedBefore = await cleanStarCanvasCapture(reducedCanvas);
@@ -668,10 +668,10 @@ test("reduced motion freezes fallback and WebGL star animation while no-preferen
   const reducedNebulaAnimation = await page.locator(".fallback-stars i.nebula.swirling").first().evaluate((nebula) => getComputedStyle(nebula).animationName);
   expect(reducedNebulaAnimation).toBe("none");
 
+  // Compare the same field on the same canvas across a live preference change.
+  const seed = await plot.getAttribute("data-starfield-seed");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await openSession(page);
-  await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
-  plot = await openStars(page);
+  await expect(plot).toHaveAttribute("data-starfield-seed", seed!);
   await expect(plot).toHaveAttribute("data-starfield-animation", "alive-bounded-wander");
   await expect(plot).toHaveAttribute("data-render-scheduling", "animated");
   const movingCanvas = plot.locator(":scope > canvas");
@@ -699,6 +699,7 @@ test("reduced motion freezes fallback and WebGL star animation while no-preferen
 
 test("repeated view-layer changes reuse one canvas and one stable WebGL context", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Desktop WebGL lifecycle assertion");
+  test.setTimeout(120_000); // Twenty full scene transfers on the CI software renderer.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.addInitScript(() => {
