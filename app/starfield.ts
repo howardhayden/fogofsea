@@ -860,6 +860,15 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
         vAlpha = aBaseAlpha * (1.0 + shimmer * aTwinkleProfile.z);
         vFacetHalo = aFacetHalo;
         #include <fog_vertex>
+        #ifdef USE_FOG
+          // The star shell follows the camera. Only the path through the
+          // marine layer below the cloud deck contains haze. At the horizon
+          // the original full sightline still applies. Use the centre for
+          // all facets and both glow layers of this instance.
+          vec3 ray = instanceMatrix[3].xyz + shift;
+          float altitude = ray.y * inversesqrt(max(dot(ray, ray), 0.0001));
+          vFogDepth = min(vFogDepth, 8.0 / max(altitude, 0.001));
+        #endif
       }
     `,
     fragmentShader: `
@@ -940,10 +949,12 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
           gl_FragColor = vec4(glowColor, decorativeAlpha);
         }
         ` : ""}
-        #include <fog_fragment>
         #ifdef USE_FOG
-          // An additive star must fade into haze, or each fully obscured
-          // facet accumulates another opaque trace of the fog colour.
+          // The canopy already supplies the fog colour. Apply Three's
+          // extinction once to additive light, retaining its native hue.
+          vec3 emission = gl_FragColor.rgb;
+          #include <fog_fragment>
+          gl_FragColor.rgb = emission;
           gl_FragColor.a *= 1.0 - fogFactor;
         #endif
       }

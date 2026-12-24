@@ -157,7 +157,7 @@ test("credits bull and pointed-anchor mark remains legible in dark and light the
   await expect(page.locator(".topbar .brand-mark")).toHaveCount(0);
   async function openCredits() {
     if (!await page.locator(".topbar .credits-button").isVisible()) {
-      await page.getByRole("button", { name: "TOOLS", exact: true }).click();
+      await page.locator(".global-tools-menu > summary").click();
     }
     await page.getByRole("button", { name: "CREDITS", exact: true }).first().click();
   }

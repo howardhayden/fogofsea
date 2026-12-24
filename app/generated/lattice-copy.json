@@ -1,6 +1,6 @@
 {
   "schemaVersion": "fog-of-sea.lattice-copy.generated.v2",
-  "snapshotId": "lattice-copy-6726da35fca8c0f9b798a8f6",
+  "snapshotId": "lattice-copy-58219f19703612e1addf6682",
   "staticOnly": true,
   "lattice": {
     "engineName": "Lattice — Layered Register Engine",
@@ -16,7 +16,7 @@
     "files": [
       {
         "path": "package-lock.json",
-        "sha256": "50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0"
+        "sha256": "cceac53eeba1b5a87798c03ae6167f0c5547a0e4b806de486cf32071048ebfd2"
       },
       {
         "path": "package.json",
@@ -71,7 +71,7 @@
         "sha256": "ce11fe7f669e14fa1ea192ecdd2d733d5033f1ec4281be7dad5684763c90ccfd"
       }
     ],
-    "sha256": "1cf0e498a166b691f6a6843e14c29ec8334e1ca6e4f5aced1b5a66a24840e509"
+    "sha256": "664e9c6d29322b71fbb363296d9c7ba758180dc036208bd7e5a388fd049b63ca"
   },
   "source": {
     "requestPath": "authoring/lattice-copy.requests.json",

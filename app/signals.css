@@ -63,33 +63,6 @@
   .sea-signals[open],.sea-signals .signal-bars span { animation:none!important; }
 }
 
-/* Keep the score controls readable above the moving plot, and reachable on a
-   landscape phone with the compact navigation bar. */
-.app .top-actions .sound-settings > section {
-  max-height:calc(100dvh - 88px); overflow:auto; overscroll-behavior:contain; padding:12px 18px 16px;
-  background:linear-gradient(150deg,#183749fa,#081a26fa); border-color:#f0fcff3d;
-  -webkit-backdrop-filter:blur(28px) saturate(145%); backdrop-filter:blur(28px) saturate(145%);
-}
-.app.theme-light .top-actions .sound-settings > section {
-  background:linear-gradient(150deg,#fffffff7,#eef8fcfa); border-color:#16304436;
-}
-.app .top-actions .sound-heading strong { font-size:18px; letter-spacing:-.02em; font-weight:620; }
-.app .top-actions .sound-heading span { color:var(--accent-strong); font-size:10px; font-weight:600; }
-.app .top-actions .sound-heading .sound-settings-close {
-  display:grid; place-items:center; border:0; border-radius:50%; background:radial-gradient(circle,#a2c1cf30 51%,transparent 54%); margin-right:-6px;
-}
-.app .top-actions .sound-settings p { margin:6px 0 10px; font:500 14px/1.4 var(--font-ui); color:var(--text); }
-.app .top-actions .sound-settings label {
-  grid-template-columns:minmax(80px,30%) minmax(0,1fr) 37px; font-size:12px; font-weight:530; letter-spacing:0;
-}
-.app .top-actions .sound-settings input[type=range] { min-width:0 }
-.app .top-actions .sound-settings small { display:block; margin-top:6px; font-size:13px; line-height:1.36; }
-.app .top-actions .sound-actions button { font-size:13px; font-weight:560; border-radius:14px; padding:0 12px; }
-.app .top-actions .sound-actions button:first-child { background:#a3f3f1; color:#072431; border:0; }
-@media (max-height:470px) {
-  .app .top-actions .sound-settings > section { position:fixed; top:60px; right:10px; max-height:calc(100dvh - 70px); }
-  .app .top-actions .sound-settings .sound-heading { position:sticky; top:-12px; background:var(--panel); z-index:1; }
-}
 @media (forced-colors:active) {
-  .app .top-actions .sound-settings > section,.sea-signals { background:Canvas; color:CanvasText; border:1px solid CanvasText; }
+  .sea-signals { background:Canvas; color:CanvasText; border:1px solid CanvasText; }
 }

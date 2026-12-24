@@ -36,6 +36,8 @@ Do not treat this document as proof that every account-side step is complete. Th
 - `npm run verify:hosting` and the release tests reject a changed artifact directory, lost SPA fallback, unpinned deployment command, missing browser gate, reintroduced Pages deployment, missing immutable cache rule, or weakened no-connection policy.
 - The obsolete GitHub Pages workflow, Pages deployment guide, and root `CNAME` file are removed.
 
+The browser suite runs in six Playwright shards, each on a separate runner with one worker. The required `browser-gate` job checks the combined result after all six finish. A failure, cancellation or skip blocks publication. Run `npm run test:browser` for the entire suite locally, or append `-- --shard=2/6` to reproduce a particular shard.
+
 ## 1. Confirm the GitHub evidence run
 
 1. Open `https://github.com/howardhayden/fogofsea/actions`.

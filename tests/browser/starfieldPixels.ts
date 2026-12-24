@@ -9,6 +9,8 @@ export type StarfieldPixelMetrics = {
   white: number;
   cool: number;
   roseViolet: number;
+  starCool: number;
+  starRoseViolet: number;
   horizontalBins: number[];
   components: number;
   pinpoint: number;
@@ -90,11 +92,14 @@ export async function capturePresentedStarCanvas(page: Page, canvas: Locator): P
   // temporary screenshot stylesheet is intentionally rejected by the app CSP,
   // so hide those panels through reversible DOM properties for one frame.
   const overlapping = page.locator(".battlefield-canvas > :not(canvas), .mission-panel, .force-panel, .plot-topline");
-  const previousVisibility = await overlapping.evaluateAll((elements) => elements.map((element) => {
+  // Hide whole compositing groups without removing them from the layout.
+  // With inherited visibility, a glass descendant can still paint over the
+  // left-hand star field for a frame while the rest of the panel is hidden.
+  const previousOpacity = await overlapping.evaluateAll((elements) => elements.map((element) => {
     const htmlElement = element as HTMLElement;
-    const value = htmlElement.style.getPropertyValue("visibility");
-    const priority = htmlElement.style.getPropertyPriority("visibility");
-    htmlElement.style.setProperty("visibility", "hidden", "important");
+    const value = htmlElement.style.getPropertyValue("opacity");
+    const priority = htmlElement.style.getPropertyPriority("opacity");
+    htmlElement.style.setProperty("opacity", "0", "important");
     return { value, priority };
   }));
   let capture: Buffer;
@@ -110,9 +115,9 @@ export async function capturePresentedStarCanvas(page: Page, canvas: Locator): P
     await overlapping.evaluateAll((elements, states) => elements.forEach((element, index) => {
       const htmlElement = element as HTMLElement;
       const state = states[index];
-      if (!state?.value) htmlElement.style.removeProperty("visibility");
-      else htmlElement.style.setProperty("visibility", state.value, state.priority);
-    }), previousVisibility);
+      if (!state?.value) htmlElement.style.removeProperty("opacity");
+      else htmlElement.style.setProperty("opacity", state.value, state.priority);
+    }), previousOpacity);
   }
   return capture.toString("base64");
 }
@@ -151,6 +156,8 @@ export async function captureStarfieldPixels(
     let white = 0;
     let cool = 0;
     let roseViolet = 0;
+    let starCool = 0;
+    let starRoseViolet = 0;
 
     for (let index = 0; index < width * height; index++) {
       const red = data[index * 4];
@@ -186,6 +193,19 @@ export async function captureStarfieldPixels(
       if (minimum >= 155 && maximum - minimum <= 55) white += 1;
       if (maximum >= 145 && blue >= 130 && (blue - red >= 35 || green - red >= 35)) cool += 1;
       if (Math.max(red, blue) >= 145 && green + 22 <= Math.max(red, blue)) roseViolet += 1;
+      // Star facets blend additively. Measure their hue independently of the
+      // changing sky, retaining the displayed brightness and contrast gates.
+      // Only an unclipped pixel has a recoverable RGB contribution. A planet
+      // covering a facet contributes no delta and fails the gate above.
+      if (backing && maximum >= 145 && maximum < 255) {
+        const r = red - backing[index * 4];
+        const g = green - backing[index * 4 + 1];
+        const b = blue - backing[index * 4 + 2];
+        const scale = 255 / Math.max(r, g, b);
+        if (blue >= 130 && b * scale >= 130 && (Math.max(g, b) - r) * scale >= 35) starCool++;
+        if (Math.max(red, blue) >= 145 && Math.max(r, b) * scale >= 145
+          && (Math.max(r, b) - g) * scale >= 22) starRoseViolet++;
+      }
     }
 
     const componentAreas: number[] = [];
@@ -226,6 +246,8 @@ export async function captureStarfieldPixels(
       white,
       cool,
       roseViolet,
+      starCool,
+      starRoseViolet,
       horizontalBins,
       components: componentAreas.length,
       pinpoint: componentAreas.filter((area) => area <= 4).length,

@@ -160,27 +160,3 @@ button, summary, select, a { touch-action: manipulation; -webkit-tap-highlight-c
   .title-policy { font-size:11px; }
 }
 @media (prefers-reduced-motion: reduce) { .opening * { transition:none!important; } }
-.next-decisions,.expand-ocean { display:none; }
-.data-dialog .title-exit,.next-decisions,.expand-ocean {
-  min-height:44px; align-items:center; justify-content:center; gap:10px; font:600 14px var(--font-ui);
-  letter-spacing:.035em; border:0; border-radius:7px; padding:0 17px; color:var(--accent-ink); background:var(--accent); cursor:pointer;
-}
-.data-dialog .title-exit { display:flex; width:100%; margin:12px 0; background:var(--raised); color:var(--accent-strong); font-size:12px; }
-@media (max-width:760px) {
-  .mobile-view-mission .next-decisions { display:flex; margin:15px auto; width:100%; justify-content:space-between; }
-}
-@media (max-width:760px) and (min-height:590px) {
-  .workspace.phase-strategy.mobile-view-mission .tactical-panel {
-    display:block; grid-row:1; grid-column:1; height:100%;
-  }
-  .mobile-view-mission .expand-ocean {
-    display:flex; position:absolute; z-index:5; bottom:10px; right:12px; color:#fff5e5;
-    background:#031524c9; border:1px solid #eff7fc60; font-size:13px; backdrop-filter:blur(12px);
-  }
-  .mobile-view-mission .battlefield-canvas > :is(details, .mobile-plot-menu, .sky-readout),
-  .mobile-view-mission .tactical-panel > .plot-topline { display:none!important; }
-  .workspace.phase-strategy.mobile-view-mission .mission-panel { grid-row:2; grid-column:1; }
-}
-@media (max-width:760px) and (min-height:590px) {
-  .mobile-view-mission .mission-panel { padding-top:10px; }
-}

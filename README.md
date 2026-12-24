@@ -130,26 +130,7 @@ The fixed address preserves one browser-storage origin between sessions. If port
 occupied, the launcher stops with a clear message. It never terminates another process or silently
 chooses another port. Stop the older server with **Control+C**, then run the command again.
 
-For the shortest VSCodium procedure, read `START-HERE.md`. ### Rust and WebAssembly
-
-The [Rust crate](engine/src/lib.rs) runs inside the browser. It resolves version-two turns, advances and scores the shared match, fits large fleet formations, computes waves and surface normals, and selects and packs visible stars. React handles browser controls and local saves. Three.js and WebGL render the scene. When a browser disables WebAssembly or lacks SIMD, the corresponding TypeScript implementations preserve the same game semantics.
-
-The static build includes the compiled module, so players and ordinary static builds need no Rust installation. To edit the engine, install Rust with the `wasm32-unknown-unknown` target. The checked-in module was built with Rust 1.100.1. From the repository root run
-
-```sh
-rustup target add wasm32-unknown-unknown
-npm run rust:test
-npm run rust:build
-npm run rust:check
-node --import tsx --test tests/*-wasm.test.ts tests/display-frames.test.ts
-npm run build
-```
-
-Commit the regenerated `app/webAssemblyBytes.ts` with the Rust change. The build checks the source fingerprint, module imports, ABI and required exports. For an independent byte comparison, rebuild with the same Rust toolchain and run `git diff --exit-code -- app/webAssemblyBytes.ts`. Cargo builds offline from the locked crate with no package dependencies.
-
-Use `FOS_BENCH_STARS=1` or `FOS_BENCH_FLEET=1` when running the relevant integration test for local CPU comparisons. Screen refresh, GPU cost and browser scheduling determine the rate of visible frames. The browser follows its own animation clock and keeps at most two heavy GPU submissions in flight while fences are available. Hidden tabs pause visual work.
-
-The included `.vscode/tasks.json`
+For the shortest VSCodium procedure, read `START-HERE.md`. The included `.vscode/tasks.json`
 exposes **Fog of Sea: play bundled local release** under **Terminal → Run Task**.
 
 Do not use a Live Server extension on the source folder: it cannot compile the TypeScript source

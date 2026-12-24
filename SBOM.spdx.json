@@ -3,13 +3,13 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "fog-of-sea-full-dependency-sbom",
-  "documentNamespace": "https://fog-of-sea.invalid/sbom/full/50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0",
+  "documentNamespace": "https://fog-of-sea.invalid/sbom/full/cceac53eeba1b5a87798c03ae6167f0c5547a0e4b806de486cf32071048ebfd2",
   "creationInfo": {
-    "created": "2026-12-03T16:13:32.529Z",
+    "created": "2026-12-24T03:11:03.309Z",
     "creators": [
       "Tool: scripts/generate-sbom.mjs"
     ],
-    "comment": "Generated deterministically from package-lock.json SHA-256 50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0."
+    "comment": "Generated deterministically from package-lock.json SHA-256 cceac53eeba1b5a87798c03ae6167f0c5547a0e4b806de486cf32071048ebfd2."
   },
   "documentDescribes": [
     "SPDXRef-Package-root"
@@ -5340,8 +5340,8 @@
     {
       "name": "semver",
       "SPDXID": "SPDXRef-Package-e295d2ab5a7313889137",
-      "versionInfo": "6.3.1",
-      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+      "versionInfo": "6.3.2",
+      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "ISC",
       "licenseDeclared": "ISC",
@@ -5350,14 +5350,14 @@
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "051ed5bc30951cefaadb10445ac9314ba0c9135a919dbec3c7352ba206fbd425a849f89c07162c88019df8a9749a6abf329ac6f7202b464cab4314cee978cccc"
+          "checksumValue": "198ac2003c29bbac95e4e02f721910dbb679c3033158010c83934d5a3c8787fe436e8145a9b75bbd8348bd9a2e429c57c9e30fa133a1d2f74f60a95fd19b3075"
         }
       ],
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/semver@6.3.1"
+          "referenceLocator": "pkg:npm/semver@6.3.2"
         }
       ]
     },

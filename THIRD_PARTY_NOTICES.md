@@ -98,7 +98,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - lru-cache@5.1.1 — development
 - minimatch@3.1.5 — development
 - picocolors@1.1.1 — development
-- semver@6.3.1 — development
+- semver@6.3.2 — development
 - semver@7.8.6 — development
 - which@2.0.2 — development
 - yallist@3.1.1 — development

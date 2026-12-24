@@ -43,7 +43,7 @@ test("the local Rust engine runs Sea trials and a shared match without saving", 
   await expect(button("Blue Frigate to North")).toHaveAttribute("aria-pressed","true");
   await expect(button("Gold Frigate to North")).toHaveAttribute("aria-pressed","true");
   await page.keyboard.press("Escape");
-  await button("Leave match").click();
+  await page.getByRole("dialog", {name:"Leave this match?"}).getByRole("button", {name:"Leave match", exact:true}).click();
   await expect(button("Two players")).toBeFocused();
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
   expect(errors).toEqual([]);

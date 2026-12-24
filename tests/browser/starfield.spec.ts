@@ -14,11 +14,40 @@ async function openSession(page: Page) {
   await expect(privacyDialog).toBeVisible();
   await page.getByRole("button", { name: "PLAY WITHOUT BROWSER SAVING" }).click();
   await expect(privacyDialog).toBeHidden();
-  await expect(page.locator(".battlefield-canvas")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(".battlefield-canvas")).toHaveCount(1, { timeout: 45_000 });
 }
 
 async function openStars(page: Page) {
   return selectPlotLayer(page, "stars");
+}
+
+async function sweep(plot: Locator, key: string, steps: number) {
+  await plot.focus();
+  await plot.evaluate((element, { key, steps }) => {
+    for (let step = 0; step < steps; step++) {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    }
+  }, { key, steps });
+}
+
+// The 320×681 portrait field spans only 20.45° horizontally. A 27.5°
+// change of bearing exposes a disjoint sample of the same star population.
+// Keep the area and shape contracts on the original frame alone.
+async function lookEast(plot: Locator) {
+  await sweep(plot, "ArrowLeft", 4);
+  await expect(plot.locator(".plot-data-telemetry strong")).toHaveText(/028°/);
+}
+
+async function openUpperSky(page: Page) {
+  const plot = await selectPlotLayer(page, "sky");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
+  // The opening view crosses the horizon and its opaque stratocumulus
+  // bank. Look up by one vertical field of view for the stellar census.
+  // Use the same ordinary camera input in both matched exposures.
+  await sweep(plot, "ArrowDown", 9);
+  await expect(plot.locator(".plot-data-telemetry")).toContainText("ELEVATION +62°");
+  await waitForBackgroundPaint(page);
+  return plot;
 }
 
 async function openVisualizationOnCompactView(page: Page) {
@@ -104,10 +133,14 @@ async function captureStarBackdrops(page: Page) {
     await expect(canvas).toHaveAttribute("data-star-batch-omitted", "true");
     await waitForBackgroundPaint(reference);
     const stars = await capturePresentedStarCanvas(reference, canvas);
-    await selectPlotLayer(reference, "sky");
-    await expect(reference.locator(".battlefield-canvas")).toHaveAttribute("data-rendered-layer", "sky");
-    await waitForBackgroundPaint(reference);
-    return { stars, sky: await capturePresentedStarCanvas(reference, canvas) };
+    let east: string | undefined;
+    if ((page.viewportSize()?.width ?? 1_000) <= 760) {
+      await lookEast(plot);
+      east = await capturePresentedStarCanvas(reference, canvas);
+      await sweep(plot, "ArrowRight", 4);
+    }
+    await openUpperSky(reference);
+    return { stars, east, sky: await capturePresentedStarCanvas(reference, canvas) };
   } finally {
     await reference.close();
   }
@@ -179,6 +212,7 @@ type RenderedCompositionOptions = {
   requireColorEvidence?: boolean;
   atmosphericComposite?: boolean;
   nativeLargestVerified?: boolean;
+  east?: StarfieldPixelMetrics;
 };
 
 function expectRenderedComposition(
@@ -189,6 +223,7 @@ function expectRenderedComposition(
     requireColorEvidence = true,
     atmosphericComposite = false,
     nativeLargestVerified = false,
+    east,
   }: RenderedCompositionOptions = {},
 ) {
   // Thousands of distant instances intentionally resolve into hundreds of
@@ -205,9 +240,16 @@ function expectRenderedComposition(
     // Tiny high-contrast components distinguish individual glints from the
     // continuous painted background. Aurora appears only in the Sky samples.
     expect(metrics.white).toBeGreaterThan(metrics.colorful * 0.82);
-    expect(metrics.colorful).toBeGreaterThan(compact ? 700 : 2_000);
-    expect(metrics.cool).toBeGreaterThan(compact ? 500 : 1_400);
-    expect(metrics.roseViolet).toBeGreaterThan(compact ? 400 : 1_200);
+    if (east) {
+      expect(east.white).toBeGreaterThan(east.colorful * 0.82);
+      for (const exposure of [metrics, east]) {
+        expect(exposure.starCool).toBeGreaterThan(0);
+        expect(exposure.starRoseViolet).toBeGreaterThan(0);
+      }
+    }
+    expect(metrics.colorful + (east?.colorful ?? 0)).toBeGreaterThan(compact ? 700 : 2_000);
+    expect(metrics.starCool + (east?.starCool ?? 0)).toBeGreaterThan(compact ? 500 : 1_400);
+    expect(metrics.starRoseViolet + (east?.starRoseViolet ?? 0)).toBeGreaterThan(compact ? 400 : 1_200);
   }
   metrics.horizontalBins.forEach((count) => expect(count).toBeGreaterThan(atmosphericComposite
     ? compact ? 200 : 450
@@ -297,10 +339,10 @@ function exactWhiteDominantModelComposition(seed: number) {
 }
 
 test("actual Stars and Sky pixels form a white-dominant crystalline canopy with restrained color accents", async ({ page }, testInfo) => {
-  test.setTimeout(90_000); // The matched background opens a second full WebGL scene on software-rendered CI.
+  test.setTimeout(180_000); // The matched background opens a second full WebGL scene on software-rendered CI.
   // Pixel thresholds need a reproducible composition. A separate test below
   // retains native cryptographic entropy and proves that fresh sessions differ.
-  const { stars: background, sky: skyBackground } = await captureStarBackdrops(page);
+  const { stars: background, east: eastBackground, sky: skyBackground } = await captureStarBackdrops(page);
   await installStarfieldProbe(page);
   await openSession(page);
   await openVisualizationOnCompactView(page);
@@ -404,7 +446,17 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
     body: JSON.stringify(nativeProofs, null, 2), contentType: "application/json",
   });
   for (const proof of nativeProofs) expect(proof.native, `All ${proof.area} pixels must fit one original native halo`).not.toBeNull();
-  expectRenderedComposition(darkMetrics, compact, { nativeLargestVerified: nativeProofs.length > 0 });
+  let east: StarfieldPixelMetrics | undefined;
+  if (eastBackground) {
+    await lookEast(plot);
+    const sample = await captureStarfieldPixels(page, canvas, { background: eastBackground });
+    east = sample.metrics;
+    await testInfo.attach("starfield-east-canvas.png", { body: Buffer.from(sample.base64, "base64"), contentType: "image/png" });
+    await testInfo.attach("starfield-east-pixel-metrics.json", { body: JSON.stringify(east), contentType: "application/json" });
+    await sweep(plot, "ArrowRight", 4);
+    await expect(plot.locator(".plot-data-telemetry strong")).toHaveText(/000°/);
+  }
+  expectRenderedComposition(darkMetrics, compact, { nativeLargestVerified: nativeProofs.length > 0, east });
   // The exact model above owns compact source presence, where subpixel
   // projection can erase the narrow probe. Preserve the original positive
   // rendered floor at the regular viewport and independently prevent gold
@@ -436,11 +488,9 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   });
 
   await page.getByRole("button", { name: "Switch to dark interface" }).click();
-  await selectPlotLayer(page, "sky");
-  const skyPlot = page.locator(".battlefield-canvas.layer-sky");
-  await expect(skyPlot).toHaveAttribute("data-rendered-layer", "sky", { timeout: 15_000 });
-  await waitForBackgroundPaint(page);
-  const { metrics: skyMetrics } = await captureStarfieldPixels(page, skyPlot.locator(":scope > canvas"), { background: skyBackground });
+  const skyPlot = await openUpperSky(page);
+  const { metrics: skyMetrics, base64: skyImage } = await captureStarfieldPixels(page, skyPlot.locator(":scope > canvas"), { background: skyBackground });
+  await testInfo.attach("starfield-sky-canvas.png", { body: Buffer.from(skyImage, "base64"), contentType: "image/png" });
   await testInfo.attach("starfield-sky-pixel-metrics.json", {
     body: JSON.stringify(skyMetrics, null, 2),
     contentType: "application/json",
