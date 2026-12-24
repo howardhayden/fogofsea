@@ -1700,6 +1700,11 @@ details:not([open]) > .legend-items { display: none; }
   .plot-data-readout { left: var(--battlefield-safe-left); max-width: min(330px, var(--battlefield-content-width)); }
   .plot-data-readout[open] { width: min(330px, var(--battlefield-content-width)); }
   .legend { left: var(--battlefield-safe-left); }
+  /* A nonzero reduced-motion duration can otherwise animate every inset
+     for one frame after the adjacent command or planning panel changes. */
+  .workspace .battlefield-canvas > :is(.plot-data-readout, .sky-readout, .environment-readout, .legend) {
+    transition-property: none;
+  }
   .sky-readout { top: 156px; }
   .sky-readout,
   .environment-readout { right: var(--battlefield-safe-right); }
@@ -1708,6 +1713,16 @@ details:not([open]) > .legend-items { display: none; }
   .sky-readout[data-current-phase="true"][data-expanded="false"] {
     right: auto;
     left: calc(var(--battlefield-safe-left) + 134px);
+  }
+  /* Keep the position control and its open details inside the clear
+     channel between intelligence and orders, even for long labels. */
+  .workspace.phase-command .sky-readout[data-current-phase="true"] {
+    left: auto;
+    right: var(--battlefield-safe-right);
+    max-width: min(490px, var(--battlefield-content-width));
+  }
+  .workspace.phase-command .sky-readout[data-expanded="true"] {
+    width: min(490px, var(--battlefield-content-width));
   }
   .environment-readout { top: 276px; max-width: min(330px, calc(var(--battlefield-content-width) - 144px)); }
   .environment-readout[open] { width: min(330px, calc(var(--battlefield-content-width) - 144px)); }
