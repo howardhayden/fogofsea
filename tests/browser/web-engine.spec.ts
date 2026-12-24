@@ -48,3 +48,52 @@ test("the local Rust engine runs Sea trials and a shared match without saving", 
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test("shared matches keep both fleets in view and follow live orders without WebGL", async ({page}, info) => {
+  test.skip(info.project.name !== "mobile-chromium", "The same match rotates between portrait and landscape.");
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply(target, element, args) {
+        return String(args[0]).includes("webgl") ? null : Reflect.apply(target, element, args);
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Two players").click();
+  await button("Start match").click();
+  await expect(page.locator(".live-match")).toHaveAttribute("data-live", "active", { timeout: 30_000 });
+  await expect(page.locator(".live-scene .battlefield-canvas")).toHaveAttribute("data-webgl", "unavailable");
+  const visibleFleet = () => page.locator(".live-match").evaluate(match => {
+    const panel = (name: string) => match.querySelector(name)!.getBoundingClientRect();
+    const top = Math.max(panel(".live-header").bottom, panel(".live-center").bottom);
+    const bottom = panel(".live-orders").top;
+    return [...match.querySelectorAll(".fallback-ship")].filter(ship => {
+      const r = ship.getBoundingClientRect();
+      return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= top && r.bottom <= bottom
+        && getComputedStyle(ship).visibility === "visible";
+    }).length;
+  });
+  await expect.poll(visibleFleet).toBe(6);
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expect.poll(visibleFleet).toBe(6);
+  const center = (kind: string, side: number) =>
+    page.locator(`.live-scene .fallback-${kind}[data-side="${side}"]`).evaluate(ship => {
+      const r = ship.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+  const blue = await center("multirole-frigate", 0);
+  const gold = await center("multirole-frigate", 1);
+  await page.keyboard.press("a");
+  await button("Gold Frigate to South").click();
+  await expect.poll(() => center("multirole-frigate", 0)).toBeLessThan(blue - 3);
+  await expect.poll(() => center("multirole-frigate", 1)).toBeGreaterThan(gold + 3);
+  await expect.poll(async () => Math.abs(await center("multirole-frigate", 0) -
+    await center("stealth-littoral-corvette", 0)), { timeout: 15_000 }).toBeLessThan(.5);
+  await expect.poll(async () => Math.abs(await center("multirole-frigate", 1) -
+    await center("undersea-systems-tender", 1)), { timeout: 15_000 }).toBeLessThan(.5);
+  await expect.poll(visibleFleet).toBe(6);
+});

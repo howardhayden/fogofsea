@@ -134,7 +134,7 @@
 .live-cover {position:absolute;inset:0;background:#0415256e;display:grid;place-items:center;padding:15px;z-index:3}
 .live-cover .match-sheet {text-align:center}
 @media(pointer:coarse),(max-width:690px){.order-line kbd {display:none}}
-@media(max-width:560px) {
+@media(max-width:479px), (max-width:560px) and (orientation:portrait) {
  .live-header {top:9px;gap:2px;padding:4px}
  .live-header>b {display:grid;font-size:13px;text-align:center;gap:0}
  .live-header>b strong {grid-row:1}
@@ -146,7 +146,6 @@
  .order-line {grid-template-columns:repeat(3,1fr);gap:2px}
  .order-line span {display:flex;justify-content:space-between;align-items:center;font-size:12px;grid-column:1/-1}
  .order-line span small {font-size:10px}
- .live-match .live-scene {bottom:140px}
 }
 @media(max-height:530px){
  .live-header {top:3px}
@@ -158,6 +157,8 @@
  .live-center:has(.chart-open) {z-index:3}
 }
 .sea-hub .live-scene {isolation:isolate;z-index:0}
+.live-scene .fallback-ship[data-side="0"] {--deck-paint:#229aca;--bridge-paint:#a3ecff}
+.live-scene .fallback-ship[data-side="1"] {--deck-paint:#c88528;--bridge-paint:#ffe6a7}
 .sea-hub :is(.live-header,.live-orders,.live-center) {z-index:1}
 .sea-hub .live-cover {z-index:6}
 .sea-hub .trials .trial-bar .bridge-picker {position:relative;display:flex;align-items:center;min-width:0}

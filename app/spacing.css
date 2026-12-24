@@ -172,11 +172,10 @@
 }
 /* A compact score header leaves room for the complete chart and all
    three order rows on landscape phones. */
-@media (min-width: 561px) and (max-height: 530px) {
+@media (min-width: 480px) and (max-height: 530px) and (orientation: landscape) {
   .sea-hub .live-match .order-line { margin-top: 2px }
   .sea-hub .live-match .order-line button { min-height: 44px }
   .sea-hub .live-match .live-orders section { padding: 6px 8px }
-  .sea-hub .live-match .lane-status.chart-open > svg { max-height: min(16vh, calc(100dvh - 310px)) }
 }
 @media (max-height: 350px) and (orientation: landscape) {
   .sea-hub .live-match .live-center { top: 69px }
@@ -219,4 +218,43 @@
 }
 @media(max-width: 510px) {
   .sea-hub .opening .trials .seafloor-controls .watch-life svg {display:none}
+}
+
+/* Leave one uninterrupted band of water between status and orders on a
+   sideways phone. The chart can expand without shrinking the order keys. */
+@media (min-width: 480px) and (max-height: 600px) and (orientation: landscape) {
+  .sea-hub .live-match :is(.live-header,.live-center) {
+    top: 5px;
+    transform: none;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .sea-hub .live-match .live-header {
+    left: 2%;
+    width: 41%;
+    padding: 3px 10px 3px 3px;
+    min-height: 54px;
+  }
+  .sea-hub .live-header > span { display: none }
+  .sea-hub .live-header > b { display: grid; gap: 0; text-align: center; font-size: 12px }
+  .sea-hub .live-header strong { grid-row: 1; font-size: 19px; line-height: 1.1 }
+  .sea-hub .live-clock small { font-size: 11px; white-space: nowrap }
+  .sea-hub .live-match .live-center { left: 44%; width: 54% }
+  .sea-hub .live-match .live-center .map-switch {
+    min-width: 48px;
+    min-height: 54px;
+    padding: 0 12px;
+    justify-content: center;
+    font-size: 0;
+    gap: 0;
+  }
+  .sea-hub .live-match .lane-status { padding: 5px 2px; min-height: 54px; align-items: center }
+  .sea-hub .live-match .lane-status.chart-open > svg { max-height: 17vh }
+}
+@media (min-width: 480px) and (max-width: 560px) and (orientation: landscape) {
+  .sea-hub .live-match .live-orders { gap: 5px; width: 98% }
+  .sea-hub .live-match .order-line { grid-template-columns: 1fr repeat(3, minmax(44px, 1fr)); gap: 2px; font-size: 12px }
+  .sea-hub .live-match .order-line span { padding-left: 2px }
+  .sea-hub .live-match .order-line small { font-size: 10px }
+  .sea-hub .live-match .live-center { font-size: 12px }
 }

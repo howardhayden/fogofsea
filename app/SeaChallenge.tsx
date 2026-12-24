@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { LiveFleet } from "./liveFleet";
 import { containDialogTab } from "./dialogFocus";
 import { Icon } from "./SeaInstruments";
 import {
@@ -16,7 +17,7 @@ const ready: Frame = { state: initialRace(1), countdown: 0, phase: "ready" };
 
 export default function SeaChallenge({ theme, onBack }: { theme: "light" | "dark"; onBack: () => void }) {
   const simulation = useRef<SharedClock | null>(null);
-  const live = useRef(ready.state);
+  const live = useRef<LiveFleet["current"]>({ state: ready.state });
   const chartButton = useRef<HTMLButtonElement>(null);
   const [frame, update] = useState(ready);
   const [asking, ask] = useState(false);
@@ -33,7 +34,10 @@ export default function SeaChallenge({ theme, onBack }: { theme: "light" | "dark
   const gold = finalScore(s, 1);
 
   const display = useCallback((next: Frame) => {
-    live.current = next.state;
+    if (live.current.state !== next.state) {
+      live.current.state = next.state;
+      live.current.paintFallback?.();
+    }
     update(next);
     if (next.phase === "ended") ask(false);
   }, []);

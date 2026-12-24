@@ -5,7 +5,7 @@ import { OpticalCache } from "./opticalCache";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { fleetTransforms, frameGain, idleResource, prepareSceneTransforms } from "./sceneLifetime";
-import { classIds, type Race } from "./liveSea";
+import { livePose, type LiveFleet } from "./liveFleet";
 import { HeadingTape, Icon, TrialReadout } from "./SeaInstruments";
 import { departments, watchNames, watchPlan } from "./deckWatch";
 import type { SailorRole } from "./sailorArt";
@@ -133,7 +133,7 @@ type Props = {
   phaseTarget?: number;
   painting?: SkyPainting;
   skyRenderer?: SkyRenderer;
-  live?: {current:Race};
+  live?: LiveFleet;
   onTrialLayer?: (layer: ViewLayer)=>void;
 };
 
@@ -356,7 +356,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
     const fallbackAircraft = underwater ? [] : formationPlan.filter(unit => unit.domain === "air");
     return <>
         {fallbackFleet.map((unit) => (
-          <i key={unit.key} data-unit-id={unit.key} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
+          <i key={unit.key} data-unit-id={unit.key} data-side={live ? unit.ordinal : undefined} className={`fallback-ship fallback-${unit.type} ship-${unit.role}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${61 + unit.position[2] * 2.4}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }}>
             <i className="wake-port" /><i className="wake-starboard" /><span className="hull" /><span className="deck" /><span className="bridge" />
           </i>
         ))}
@@ -364,7 +364,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
           <i key={unit.key} data-unit-id={unit.key} className={`fallback-aircraft ${ROTORCRAFT.includes(unit.type) ? "rotor" : "wing"}`} style={{ left: `${50 + unit.position[0] * 3.8}%`, top: `${49 - unit.position[1] * 3.6 + unit.position[2] * 1.1}%`, transform: `translate(-50%, -50%) rotate(${-unit.heading}rad) scale(${unit.visualScale})` }} />
         ))}
     </>;
-  }, [formationPlan, underwater]);
+  }, [formationPlan, underwater, live]);
   const vesselCount = useMemo(() => Object.values(displayedFleet).reduce((sum, count) => sum + count, 0), [displayedFleet]);
   const aircraftCount = useMemo(() => Object.values(displayedAirWing).reduce((sum, count) => sum + count, 0), [displayedAirWing]);
   const observation=useMemo(()=>observeSystem(chart,scenarioDate,time,observerLatitude,observerLongitude,phaseTarget),
@@ -594,7 +594,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
     if(trials && aboveWater(activeLayer.current)) camera.near=.025;
     const navigation = createPlotNavigation({ container, framingArea: framingArea.current, fallback, camera,
       activeCanvas: container.dataset.webgl === "ready" ? rendererRef.current?.domElement : undefined,
-      trials, skyTarget:activeBody, live:!!live, layer: viewRequest.layer, zoomLayer: activeLayer.current, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
+      trials, skyTarget:activeBody, live, layer: viewRequest.layer, zoomLayer: activeLayer.current, motion: motionState, memory: viewMemory.current, reduced: reducedMotion,
       leaveSubject:()=>inspect(null), onZoomLayer: reportLayer, onLayerStep: direction => chooseLayer(nextViewLayer(activeLayer.current, direction)),
       onInterrupt:()=>transferRef.current?.interrupt(presentationElapsed.current),
       transferring:()=>!!transferRef.current?.active,
@@ -953,7 +953,7 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
       // the immutable travel pose until the next order replaces the route.
       const settled=!live && !route.target.drill && !route.duration ? sampler(0,reducedMotion) : null;
       const sample=settled ? ()=>settled : sampler;
-      return {unit, sample, liveIndex: live ? classIds.findIndex(type => type === unit.type) : -1};
+      return {unit, sample};
     });
     const driftSpeed = swell.angularSpeed / Math.max(0.1, swell.frequency);
     setDatasetIfChanged(container, "formationUnits", String(formationSubjects.length));
@@ -1036,24 +1036,15 @@ function Battlefield({ extreme=null, climate, time, clouds, precipitation, seaSt
       let movingFormationCount = 0;
       for (let i = 0; i < ships.length; i++) {
         const group = ships[i];
-        const {unit, liveIndex: index} = hulls[i];
+        const {unit} = hulls[i];
         const sample = hulls[i].sample(elapsed, reducedMotion);
-        if (live) {
-          const boat=live.current.boats[unit.ordinal*3+index];
-          if (boat) {
-            const side=unit.ordinal===0?-1:1;
-            const nextZ=(boat.position-1)*4.65;
-            const z=group.userData.liveZ===undefined?nextZ:group.userData.liveZ+(nextZ-group.userData.liveZ)*positionGain;
-            group.userData.liveZ=z;
-            const yaw=(side<0?0:Math.PI) - Math.sign(boat.lane-boat.position)*(side<0?1:-1)*1.12;
-            const angle=group.userData.liveAngle??yaw;
-            group.userData.liveAngle=angle+headingGain*Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
-            sample.position[0] = side * (1.8 + 2.55 * index);
-            sample.position[1] = 0;
-            sample.position[2] = z;
-            sample.heading = group.userData.liveAngle;
-            sample.visualScale = .74;
-          }
+        if (live && livePose(live.current.state, unit, sample)) {
+          const nextZ = sample.position[2];
+          const previousZ = group.userData.liveZ ?? nextZ;
+          sample.position[2] = group.userData.liveZ = previousZ + (nextZ - previousZ) * positionGain;
+          const angle = group.userData.liveAngle ?? sample.heading;
+          const turn = sample.heading - angle;
+          sample.heading = group.userData.liveAngle = angle + headingGain * Math.atan2(Math.sin(turn), Math.cos(turn));
         }
         formationSamples.set(unit.key, sample);
         if (sample.moving) movingFormationCount += 1;

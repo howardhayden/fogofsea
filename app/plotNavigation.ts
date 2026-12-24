@@ -1,3 +1,5 @@
+import { fleetDistance, livePose, type LiveFleet } from "./liveFleet";
+import { framePose } from "./framePose";
 import { frameGain } from "./sceneLifetime";
 import { closeOrbit } from "./subjectFocus";
 import * as THREE from "three";
@@ -239,7 +241,7 @@ export function createPlotNavigation(options: {
   zoomLayer?: ViewLayer;
   trials?: boolean;
   skyTarget?: {azimuth:number; altitude:number; aboveHorizon:boolean};
-  live?: boolean;
+  live?: LiveFleet;
   leaveSubject?: () => void;
   onZoomLayer: (layer: ViewLayer) => void;
   onStillFrame: () => void;
@@ -309,6 +311,14 @@ export function createPlotNavigation(options: {
   let previousHeight = 0;
   let previousLeft = -1;
   let previousOpen = 0;
+  const fleet = options.live?.current;
+  const match = fleet && container.closest(".live-match");
+  const header = match?.querySelector<HTMLElement>(".live-header");
+  const status = match?.querySelector<HTMLElement>(".live-center");
+  const orders = match?.querySelector<HTMLElement>(".live-orders");
+  let waterTop = 0;
+  let waterBottom = 0;
+  const liveSample = framePose();
   const sample = orbitPose(camera.position, controls.target);
   const forecast = orbitPose(camera.position, controls.target);
   let flightFrame=0;
@@ -344,7 +354,7 @@ export function createPlotNavigation(options: {
       const halfWidth = container.clientWidth * 0.5;
       const halfHeight = container.clientHeight * 0.5;
       const horizontal = Math.hypot(direction.x, direction.z);
-      const horizon = 50 + 50 * direction.y / (horizontal * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const horizon = 50 * (waterTop + waterBottom) / previousHeight + 50 * direction.y / (horizontal * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       fallback.style.setProperty("--plot-horizon", `${THREE.MathUtils.clamp(horizon, -100, 100).toFixed(2)}%`);
       if (fallbackSun && sunRay) {
         // Project the same bearing and angular radius during context loss.
@@ -359,23 +369,35 @@ export function createPlotNavigation(options: {
           fallbackSun.style.width = `${diameter}px`;
         }
       }
-      for (const { element, unit } of fallbackUnits) {
-        if (!unit) continue;
-        worldPoint.fromArray(unit.position);
-        projected.copy(worldPoint).project(camera);
-        bow.set(Math.cos(unit.heading), 0, -Math.sin(unit.heading)).add(worldPoint).project(camera);
-        const dx = (bow.x - projected.x) * halfWidth;
-        const dy = -(bow.y - projected.y) * halfHeight;
-        const angle = Math.atan2(dy, dx);
-        element.style.left = `${(projected.x + 1) * 50}%`;
-        element.style.top = `${(1 - projected.y) * 50}%`;
-        element.style.visibility = projected.z >= -1 && projected.z <= 1 ? "" : "hidden";
-        const scale = THREE.MathUtils.clamp(Math.hypot(dx, dy) / 20, 0.25, 5);
-        element.style.transform = `translate(-50%, -50%) rotate(${angle}rad) scale(${scale * unit.visualScale})`;
-      }
+      projectFleet(halfWidth, halfHeight);
     }
     return telemetry;
   }
+  function projectFleet(halfWidth: number, halfHeight: number) {
+    for (const { element, unit } of fallbackUnits) {
+      if (!unit) continue;
+      const pose = fleet && livePose(fleet.state, unit, liveSample) ? liveSample : unit;
+      worldPoint.fromArray(pose.position);
+      projected.copy(worldPoint).project(camera);
+      bow.set(Math.cos(pose.heading), 0, -Math.sin(pose.heading)).add(worldPoint).project(camera);
+      const dx = (bow.x - projected.x) * halfWidth;
+      const dy = -(bow.y - projected.y) * halfHeight;
+      const angle = Math.atan2(dy, dx);
+      element.style.left = `${(projected.x + 1) * 50}%`;
+      element.style.top = `${(1 - projected.y) * 50}%`;
+      element.style.visibility = projected.z >= -1 && projected.z <= 1 ? "" : "hidden";
+      const scale = THREE.MathUtils.clamp(Math.hypot(dx, dy) / 20, 0.25, 5);
+      element.style.transform = `translate(-50%, -50%) rotate(${angle}rad) scale(${scale * pose.visualScale})`;
+    }
+  }
+
+  // The accessible renderer has no WebGL animation loop. Reuse its camera
+  // and cached nodes on each new match snapshot, including context loss.
+  function paintFallback() {
+    if (initialized && controls.domElement === fallback) projectFleet(previousWidth / 2, previousHeight / 2);
+  }
+  if (fleet) fleet.paintFallback = paintFallback;
+
   function applyPose(pose: OrbitPose) {
     const limits = VIEW_CONFIG[zoomLayer];
     controls.minPolarAngle = Math.min(limits.minPolarAngle, pose.offset.phi);
@@ -493,7 +515,9 @@ export function createPlotNavigation(options: {
     const defaultPose=orbitPose(new THREE.Vector3(...config.camera),new THREE.Vector3(...config.target));
     if (options.trials && initialLayer==="sky") return celestialPose(initialLayer);
     if (options.live && initialLayer==="surface") {
-      return orbitPose(new THREE.Vector3(0,12,Math.max(21,24/openAspect)),new THREE.Vector3(0,0,0));
+      const focal = previousHeight / (2 * Math.tan(THREE.MathUtils.degToRad(verticalFov / 2)));
+      const radius = fleetDistance(focal, previousOpen, waterBottom - waterTop);
+      return orbitPose(new THREE.Vector3(0, 12, 21).setLength(radius), new THREE.Vector3());
     }
     if (options.trials && units[0]?.drill && (initialLayer === "surface" || initialLayer === "subsurface" || initialLayer === "air")
       && units.some(unit => unit.domain === initialLayer)) {
@@ -561,7 +585,13 @@ export function createPlotNavigation(options: {
     if (!width || !height) return;
     const left = framingArea.offsetLeft;
     const open = framingArea.offsetWidth || width;
-    if (initialized && width === previousWidth && height === previousHeight && left === previousLeft && open === previousOpen) return;
+    const top = Math.max(header ? header.offsetTop + header.offsetHeight : 0,
+      status ? status.offsetTop + status.offsetHeight : 0);
+    const bottom = orders?.offsetTop ?? height;
+    if (initialized && width === previousWidth && height === previousHeight && left === previousLeft
+      && open === previousOpen && top === waterTop && bottom === waterBottom) return;
+    waterTop = top;
+    waterBottom = bottom;
     previousWidth = width;
     previousHeight = height;
     previousLeft = left;
@@ -576,11 +606,11 @@ export function createPlotNavigation(options: {
       let destination = saved?.pose ?? defaultPose;
       // A first single ship gets a close view; imported or bulk-selected fleets
       // retain the complete formation overview. Manual orbit survives roster edits.
-      if ((options.trials && !(manual && saved?.roster===roster)) || (!manual && (!saved || saved.roster !== roster))) {
+      if (fleet || (options.trials && !(manual && saved?.roster===roster)) || (!manual && (!saved || saved.roster !== roster))) {
         destination = openingPose();
       }
       const returning = memory.last && (memory.last.layer !== initialLayer || memory.last.pose !== destination);
-      move(destination, Boolean(returning),memory.last?.layer);
+      move(destination, !fleet && Boolean(returning),memory.last?.layer);
     } else if (!manual && members().length) {
       move(openingPose(), false);
     } else {
@@ -602,7 +632,8 @@ export function createPlotNavigation(options: {
     // principal point never snaps when the corresponding scene label changes.
     const weight = 1 - THREE.MathUtils.smoothstep(zoom, 2.7, presetZoom.sky);
     const offset = (previousWidth / 2 - previousLeft - previousOpen / 2) * weight;
-    if (offset !== 0) camera.setViewOffset(previousWidth, previousHeight, offset, 0, previousWidth, previousHeight);
+    const vertical = (previousHeight - waterTop - waterBottom) / 2;
+    if (offset !== 0 || vertical !== 0) camera.setViewOffset(previousWidth, previousHeight, offset, vertical, previousWidth, previousHeight);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
@@ -854,6 +885,7 @@ export function createPlotNavigation(options: {
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   observer.observe(framingArea);
+  for (const panel of [header, status, orders]) if (panel) observer.observe(panel);
   return {
     connect(element: HTMLElement) {
       if (controls.domElement === element) return;
@@ -964,6 +996,7 @@ export function createPlotNavigation(options: {
       if (frame > 0) cancelAnimationFrame(frame);
       frame = 0;
       observer.disconnect();
+      if (fleet?.paintFallback === paintFallback) delete fleet.paintFallback;
       unbindLayerGestures();
       container.removeEventListener("keydown", keyDown);
       container.removeEventListener("pointerdown", pointerDown);
