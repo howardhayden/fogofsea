@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { galacticFrame } from "./galacticLight";
+import { cloudLimits, dustColumns, molecularClouds, opticalDepth, type Cloud } from "./nebulae";
 import { StarfieldCulling } from "./starfieldCulling";
 import { STAR_SHIMMER_GLSL } from "./starPulse";
 import { createStarAtmosphereAdornments, normalizeStarAtmosphereConfig, type StarAtmosphereConfig } from "./starAtmosphere";
@@ -13,9 +15,9 @@ export type NebulaColorFamily = "white" | "pastel" | "vibrant";
 
 export const STARFIELD_LIMITS = {
   fieldStars: 3_072,
-  nebulaCount: 16,
-  starsPerNebula: 768,
-  densityCandidatesPerField: 3_072,
+  minNebulae: cloudLimits.minimum,
+  maxNebulae: cloudLimits.maximum,
+  discStars: 12_288,
   maxStars: 15_360,
   maxStarBatches: 1,
   maxMeshes: 1,
@@ -33,8 +35,6 @@ export const STARFIELD_LIMITS = {
   haloRadius: 1.5,
   haloAlphaFactor: 0.26,
   maxHaloAlpha: 0.23,
-  minDensity: 0.28,
-  maxDensity: 1,
   minJewelFraction: 0.085,
   maxJewelFraction: 0.105,
   whiteColorIndexMax: 5,
@@ -48,21 +48,6 @@ export const STARFIELD_LIMITS = {
   // should merge hundreds of pixels into a foreground-scale object.
   maxJewelScale: 1.92,
 } as const;
-
-type UnitVector = Readonly<{ x: number; y: number; z: number }>;
-
-/** Parameters for one global-support, low-order harmonic light field. The
- * vectors form an orthonormal frame; none of them denotes an oval boundary or
- * a radial falloff. */
-export type StarfieldDensityField = Readonly<{
-  index: number;
-  axis: UnitVector;
-  tangent: UnitVector;
-  bitangent: UnitVector;
-  sharedAxis: UnitVector;
-  candidatePhase: number;
-  sampleOffset: number;
-}>;
 
 export type StarfieldStar = {
   x: number;
@@ -83,13 +68,13 @@ export type StarfieldStar = {
 
 export type StarfieldNebula = {
   id: string;
-  densityField: StarfieldDensityField;
+  cloud: Cloud;
   colorFamily: NebulaColorFamily;
-  colorIndex: number;
 };
 
 export type StarfieldPlan = {
   seed: number;
+  skyRotation?: THREE.Matrix3;
   theme: "light" | "dark";
   appearance: "direct sky" | "direct through the water surface";
   stars: StarfieldStar[];
@@ -105,7 +90,9 @@ export type StarfieldPlan = {
 };
 
 type CreateStarfieldPlanInput = {
+  skySeed?: number;
   seed: number;
+  skyRotation?: THREE.Matrix3;
   theme: "light" | "dark";
   placements: StarPlacement[];
   visibleCount: number;
@@ -156,14 +143,9 @@ export function starfieldNativeColor(theme: StarfieldPlan["theme"], colorIndex: 
   return palette[colorIndex % palette.length];
 }
 
-const NEBULA_FAMILIES: readonly NebulaColorFamily[] = [
-  "white", "pastel", "white", "white", "pastel", "white", "pastel", "white",
-  "vibrant", "pastel", "white", "pastel", "pastel", "white", "pastel", "vibrant",
-];
-
 const NEBULA_COLOR_INDEXES: Readonly<Record<NebulaColorFamily, readonly number[]>> = {
   white: [0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5],
-  pastel: [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  pastel: [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 7, 6, 7, 8, 9, 10, 11],
   // Saturated jewel tones remain rare accents inside a predominantly white
   // and near-white field, so color enriches the canopy instead of turning the
   // stars into confetti.
@@ -179,7 +161,7 @@ const JEWEL_COLOR_INDEXES = [
   // their vocabulary more strongly toward white so native-colour halos stay
   // occasional punctuation rather than turning the canopy into confetti.
   0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
-  3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5,
+  3, 3, 3, 4, 4, 4, 5, 5, 7, 8, 12, 13,
   6, 7, 8, 9, 10, 11, 13, 15,
 ] as const;
 
@@ -195,105 +177,6 @@ function normalizeVector(x: number, y: number, z: number) {
 
 function fractional(value: number) {
   return value - Math.floor(value);
-}
-
-function dotVector(left: UnitVector, right: UnitVector) {
-  return left.x * right.x + left.y * right.y + left.z * right.z;
-}
-
-function crossVector(left: UnitVector, right: UnitVector) {
-  return normalizeVector(
-    left.y * right.z - left.z * right.y,
-    left.z * right.x - left.x * right.z,
-    left.x * right.y - left.y * right.x,
-  );
-}
-
-/** Exact equal-area, low-discrepancy base used both for the continuous global
- * canopy and for deterministic density-field candidates. */
-export function sphericalFibonacciDirection(index: number, count: number, phase = 0): UnitVector {
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  const safeCount = Math.max(1, Math.floor(count));
-  const safeIndex = Math.max(0, Math.min(safeCount - 1, Math.floor(index)));
-  const vertical = 1 - ((safeIndex + 0.5) / safeCount) * 2;
-  const horizontal = Math.sqrt(Math.max(0, 1 - vertical * vertical));
-  const angle = safeIndex * goldenAngle + phase;
-  return {
-    x: Math.cos(angle) * horizontal,
-    y: vertical,
-    z: Math.sin(angle) * horizontal,
-  };
-}
-
-/** Creates one of sixteen deterministic frames. A shared low-order component
- * makes the fields overlap; the individual frames make their density and
- * luminance patterns spatially observable rather than palette-only labels. */
-export function createStarfieldDensityField(seed: number, fieldIndex: number): StarfieldDensityField {
-  const index = Math.max(0, Math.min(STARFIELD_LIMITS.nebulaCount - 1, Math.floor(fieldIndex)));
-  const layoutRandom = seededRandom((seed ^ 0x73a9b451) >>> 0);
-  const commonPhase = layoutRandom() * Math.PI * 2;
-  const sharedVertical = layoutRandom() * 2 - 1;
-  const sharedAngle = layoutRandom() * Math.PI * 2;
-  const sharedHorizontal = Math.sqrt(Math.max(0, 1 - sharedVertical * sharedVertical));
-  const sharedAxis = normalizeVector(
-    Math.cos(sharedAngle) * sharedHorizontal,
-    sharedVertical,
-    Math.sin(sharedAngle) * sharedHorizontal,
-  );
-  const fieldRandom = seededRandom((
-    seed
-    ^ Math.imul(index + 1, 0x9e3779b1)
-    ^ 0xa511e9b3
-  ) >>> 0);
-  const axis = sphericalFibonacciDirection(index, STARFIELD_LIMITS.nebulaCount, commonPhase);
-  const helper = Math.abs(axis.y) > 0.84
-    ? { x: 1, y: 0, z: 0 }
-    : { x: 0, y: 1, z: 0 };
-  const firstTangent = crossVector(axis, helper);
-  const firstBitangent = crossVector(axis, firstTangent);
-  const roll = fieldRandom() * Math.PI * 2;
-  const rollCosine = Math.cos(roll);
-  const rollSine = Math.sin(roll);
-  const tangent = normalizeVector(
-    firstTangent.x * rollCosine + firstBitangent.x * rollSine,
-    firstTangent.y * rollCosine + firstBitangent.y * rollSine,
-    firstTangent.z * rollCosine + firstBitangent.z * rollSine,
-  );
-  const bitangent = crossVector(axis, tangent);
-  // The indexed phase term guarantees distinct candidate lattices; bounded
-  // jitter prevents their facets from forming a repeated meridian pattern.
-  const candidatePhase = commonPhase
-    + ((index + 0.5) / STARFIELD_LIMITS.nebulaCount) * Math.PI * 2
-    + (fieldRandom() - 0.5) * 0.16;
-  return {
-    index,
-    axis,
-    tangent,
-    bitangent,
-    sharedAxis,
-    candidatePhase,
-    sampleOffset: fieldRandom(),
-  };
-}
-
-/** Smooth, strictly positive, global-support density made only from real
- * spherical harmonics of degree three or lower. It cannot create an oval
- * boundary, radial island, seam, or empty panel. */
-export function evaluateStarfieldDensity(field: StarfieldDensityField, direction: UnitVector) {
-  const normalized = normalizeVector(direction.x, direction.y, direction.z);
-  const shared = dotVector(normalized, field.sharedAxis);
-  const x = dotVector(normalized, field.axis);
-  const y = dotVector(normalized, field.tangent);
-  const z = dotVector(normalized, field.bitangent);
-  const signal = 0.42 * 0.5 * (3 * shared * shared - 1)
-    + 0.48 * x
-    + 0.4 * (2 * y * z)
-    + 0.34 * 0.5 * (5 * z * z * z - 3 * z)
-    + 0.28 * (x * x - y * y);
-  const shaped = signal * 2.2;
-  const continuousUnit = 0.5 + 0.5 * shaped / Math.sqrt(1 + shaped * shaped);
-  return STARFIELD_LIMITS.minDensity
-    + (STARFIELD_LIMITS.maxDensity - STARFIELD_LIMITS.minDensity) * continuousUnit;
 }
 
 /** Globally continuous spherical-Fibonacci base with a low-frequency angular
@@ -320,11 +203,6 @@ function canopyDirection(index: number, count: number, phase: number) {
   );
 }
 
-function meanCanopyDensity(fields: readonly StarfieldDensityField[], direction: UnitVector) {
-  if (fields.length === 0) return 0.5;
-  return fields.reduce((sum, field) => sum + evaluateStarfieldDensity(field, direction), 0) / fields.length;
-}
-
 function canopyRadius(index: number, phase: number) {
   const unit = fractional((index + 1) * 0.7548776662466927 + phase / (Math.PI * 2));
   const withinBand = fractional((index + 1) * 0.5698402909980532 + phase / Math.PI);
@@ -346,104 +224,75 @@ export function summarizeStars(stars: readonly StarfieldStar[]): StarfieldPlan["
   }, { near: 0, far: 0, still: 0, swirling: 0, field: 0, nebula: 0 });
 }
 
-type SelectedFieldDirection = Readonly<{
-  candidateIndex: number;
-  direction: UnitVector;
-  density: number;
-}>;
-
-/** Exact-count systematic resampling gives every field real spatial density
- * without rejection variance or an unbounded retry loop. The positive density
- * floor makes the target interval wider than any candidate weight, so a
- * candidate cannot be selected twice. */
-function selectFieldDirections(field: StarfieldDensityField): SelectedFieldDirection[] {
-  const candidateCount = STARFIELD_LIMITS.densityCandidatesPerField;
-  const weights = new Float64Array(candidateCount);
-  let totalWeight = 0;
-  for (let candidateIndex = 0; candidateIndex < candidateCount; candidateIndex += 1) {
-    const direction = sphericalFibonacciDirection(candidateIndex, candidateCount, field.candidatePhase);
-    const density = evaluateStarfieldDensity(field, direction);
-    weights[candidateIndex] = density;
-    totalWeight += density;
-  }
-  const interval = totalWeight / STARFIELD_LIMITS.starsPerNebula;
-  const selected: SelectedFieldDirection[] = [];
-  let candidateIndex = 0;
-  let cumulativeWeight = weights[0];
-  for (let starIndex = 0; starIndex < STARFIELD_LIMITS.starsPerNebula; starIndex += 1) {
-    const target = (starIndex + field.sampleOffset) * interval;
-    while (candidateIndex < candidateCount - 1 && cumulativeWeight < target) {
-      candidateIndex += 1;
-      cumulativeWeight += weights[candidateIndex];
+// Only newly formed associations have a nebulaId. The diffuse population
+// shares their draw and optical visibility, but doesn't belong to a cloud.
+// A jittered equal-area background keeps crystals in inter-arm directions.
+// Modestly compress its latitude toward the local disc. The sparse hot
+// knots use their own measured direction and true line-of-sight distance.
+function discStars(nebulae:StarfieldNebula[],random:()=>number,phase:number,basis:THREE.Matrix3){
+  const columns=dustColumns(nebulae.map(n=>n.cloud));
+  const points:StarfieldStar[]=[];
+  const ray=new THREE.Vector3();
+  const total=STARFIELD_LIMITS.discStars;
+  const background=total-nebulae.reduce((sum,n)=>sum+n.cloud.tracers,0);
+  const flatten=.13+.14*random();
+  const golden=Math.PI*(3-Math.sqrt(5));
+  let member=0,group=0;
+  for(let i=0;i<total;i++){
+    const owner=i>=background ? nebulae[group] : undefined;
+    const cloud=owner?.cloud;
+    let radius:number,distance:number;
+    if(cloud){
+      if(!member)ray.copy(cloud.centre);
+      else{
+        const knot=cloud.knots[Math.floor(random()*cloud.knots.length)];
+        ray.setFromSphericalCoords(knot.radius*Math.cbrt(random()),Math.acos(2*random()-1),random()*2*Math.PI)
+          .add(knot.centre);
+      }
+      distance=ray.length();
+      ray.divideScalar(distance);
+      // Compress parsecs onto the same parallax shell as diffuse stars.
+      radius=STARFIELD_LIMITS.minRadius+316*distance/(distance+250);
+    }else{
+      const u=1-2*(i+random())/background;
+      const y=u*(1-flatten*(1-u*u)),r=Math.sqrt(1-y*y);
+      const a=phase+i*golden+(random()-.5)*.058/Math.max(.04,r);
+      ray.set(r*Math.sin(a),y,-r*Math.cos(a)).applyMatrix3(basis);
+      radius=canopyRadius(i,phase+.37);
+      distance=250*(radius-88)/Math.max(.01,404-radius);
     }
-    selected.push({
-      candidateIndex,
-      direction: sphericalFibonacciDirection(candidateIndex, candidateCount, field.candidatePhase),
-      density: weights[candidateIndex],
+    const dust=opticalDepth(columns,ray,distance);
+    const source=!!cloud&&!member;
+    const light=cloud?Math.log1p(cloud.luminosity/3.828e26*1e4/distance**2)/9:0;
+    const densityStrength=Math.min(1,.38+.52*random()+light);
+    const jewel=source || i%11===0;
+    const landmark=i%773===0&&!cloud;
+    const factor=radius/STARFIELD_LIMITS.maxRadius;
+    const scale=landmark ? STARFIELD_LIMITS.maxJewelScale : jewel ?
+      (STARFIELD_LIMITS.minJewelScale+Math.pow(random(),.9)*STARFIELD_LIMITS.nebulaJewelScaleSpan)
+        *(.78+.22*factor)*(.96+.08*densityStrength)
+      : Math.min(STARFIELD_LIMITS.maxAmbientScale,(.39+Math.pow(random(),1.34)*.44)
+        *(.90+.18*densityStrength)*(.62+.38*factor));
+    const family=owner?.colorFamily??(random()<.51?"white":random()<.74?"pastel":"vibrant");
+    const palette=jewel?JEWEL_COLOR_INDEXES:NEBULA_COLOR_INDEXES[family];
+    const tint=palette[Math.floor(palette.length*random())];
+    const brightness=landmark?.98 : source ? Math.min(.995,.84+light*.29) : jewel?
+      Math.min(.96,.70+Math.pow(random(),.86)*.22+.04*densityStrength):
+      Math.min(.90,.13+Math.pow(random(),1.18)*.61+.13*densityStrength);
+    // Compress extinction for a luminous chart. Atmospheric masks apply
+    // later. Blue light through an appreciable column shifts toward peach.
+    points.push({
+      x:ray.x*radius,y:ray.y*radius,z:ray.z*radius,scale,
+      colorIndex:landmark?0:dust>.8?(tint<6?3:9):tint,
+      depth:radius<=STARFIELD_LIMITS.nearRadiusMax?"near":"far",
+      motion:i%32===0?"still":"swirling",population:"nebula",
+      prominence:jewel||landmark?"jewel":"ambient",nebulaId:owner?.id,
+      twinkleBand:(i%3) as 0|1|2,rotation:random()*Math.PI*2,
+      brightness:brightness/(1+.22*dust),
     });
+    if(cloud && ++member===cloud.tracers){member=0;group++;}
   }
-  return selected;
-}
-
-function createNebulaStars(
-  spec: StarfieldNebula,
-  random: () => number,
-  canopyPhase: number,
-): StarfieldStar[] {
-  const densityField = spec.densityField;
-  const colorIndexes = NEBULA_COLOR_INDEXES[spec.colorFamily];
-  const nebulaIndex = densityField.index;
-  const selectedDirections = selectFieldDirections(densityField);
-
-  return selectedDirections.map(({ candidateIndex, direction, density }, starIndex): StarfieldStar => {
-    const globalIndex = nebulaIndex * STARFIELD_LIMITS.densityCandidatesPerField + candidateIndex;
-    const orderedStarIndex = STARFIELD_LIMITS.fieldStars
-      + nebulaIndex * STARFIELD_LIMITS.starsPerNebula
-      + starIndex;
-    const densityStrength = (density - STARFIELD_LIMITS.minDensity)
-      / (STARFIELD_LIMITS.maxDensity - STARFIELD_LIMITS.minDensity);
-    const starRadius = canopyRadius(globalIndex, canopyPhase + 0.37);
-    const nearDepth = starRadius <= STARFIELD_LIMITS.nearRadiusMax;
-    const ambientRadialCompensation = 0.62 + (starRadius / STARFIELD_LIMITS.maxRadius) * 0.38;
-    const jewelRadialCompensation = 0.78 + (starRadius / STARFIELD_LIMITS.maxRadius) * 0.22;
-    const fieldScale = 0.9 + densityStrength * 0.18;
-    const landmarkJewel = starIndex === (nebulaIndex * 47) % STARFIELD_LIMITS.starsPerNebula;
-    const jewelPoint = landmarkJewel || (starIndex + nebulaIndex * 3) % 11 === 0;
-    const scaleRoll = random();
-    const brightnessRoll = random();
-    return {
-      x: direction.x * starRadius,
-      y: direction.y * starRadius,
-      z: direction.z * starRadius,
-      scale: landmarkJewel
-        ? STARFIELD_LIMITS.maxJewelScale
-        : jewelPoint
-          ? (STARFIELD_LIMITS.minJewelScale + Math.pow(scaleRoll, 0.9) * STARFIELD_LIMITS.nebulaJewelScaleSpan)
-            * jewelRadialCompensation
-            * (0.96 + densityStrength * 0.08)
-          : Math.min(
-            STARFIELD_LIMITS.maxAmbientScale,
-            (0.39 + Math.pow(scaleRoll, 1.34) * 0.44) * fieldScale * ambientRadialCompensation,
-          ),
-      colorIndex: landmarkJewel
-        ? 0
-        : jewelPoint
-          ? JEWEL_COLOR_INDEXES[(nebulaIndex + starIndex) % JEWEL_COLOR_INDEXES.length]
-        : colorIndexes[(spec.colorIndex + starIndex) % colorIndexes.length],
-      depth: nearDepth ? "near" : "far",
-      motion: orderedStarIndex % 32 === 0 ? "still" : "swirling",
-      population: "nebula",
-      prominence: jewelPoint ? "jewel" : "ambient",
-      nebulaId: spec.id,
-      twinkleBand: (starIndex % 3) as 0 | 1 | 2,
-      rotation: random() * Math.PI * 2,
-      brightness: landmarkJewel
-        ? 0.98
-        : jewelPoint
-          ? Math.min(0.96, 0.7 + Math.pow(brightnessRoll, 0.86) * 0.22 + densityStrength * 0.04)
-          : Math.min(0.9, 0.13 + Math.pow(brightnessRoll, 1.18) * 0.61 + densityStrength * 0.13),
-    };
-  });
+  return points;
 }
 
 /**
@@ -455,12 +304,11 @@ export function createStarfieldPlan(input: CreateStarfieldPlanInput): StarfieldP
   const count = finiteCount(input.visibleCount, Math.min(STARFIELD_LIMITS.fieldStars, input.placements.length));
   const random = seededRandom(input.seed ^ 0x51f15e);
   const canopyPhase = random() * Math.PI * 2;
-  const densityFields = Array.from({ length: count > 0 ? STARFIELD_LIMITS.nebulaCount : 0 }, (_, index) => (
-    createStarfieldDensityField(input.seed, index)
-  ));
+  const skySeed=input.skySeed??input.seed;
+  const basis=galacticFrame(input.seed,skySeed).basis.transpose();
   const fieldStars = input.placements.slice(0, count).map((placement, index): StarfieldStar => {
     const direction = canopyDirection(index, count, canopyPhase + 1.137);
-    const density = meanCanopyDensity(densityFields, direction);
+    const density = .76-.31*Math.abs(direction.y);
     const radius = canopyRadius(index, canopyPhase + 2.17);
     const depth: StarDepth = radius <= STARFIELD_LIMITS.nearRadiusMax ? "near" : "far";
     const motion: StarMotion = index % 32 === 0 ? "still" : "swirling";
@@ -508,23 +356,27 @@ export function createStarfieldPlan(input: CreateStarfieldPlanInput): StarfieldP
     };
   });
 
-  const nebulae = densityFields.map((densityField, index): StarfieldNebula => {
-    const colorFamily = NEBULA_FAMILIES[index];
-    const familyPalette = NEBULA_COLOR_INDEXES[colorFamily];
-    return {
-      id: `nebula-${index + 1}`,
-      densityField,
-      colorFamily,
-      colorIndex: Math.floor(random() * familyPalette.length),
-    };
-  });
-  const stars = [
-    ...fieldStars,
-    ...nebulae.flatMap((nebula) => createNebulaStars(nebula, random, canopyPhase)),
-  ];
-
+  const nebulae:StarfieldNebula[]=count?molecularClouds(input.seed,skySeed).map((cloud,index)=>({
+    id:`nebula-${index+1}`,cloud,
+    colorFamily:cloud.ionRadius/cloud.radius>.07?"vibrant":cloud.dustRatio>.008?"pastel":"white",
+  })):[];
+  const stars=count?fieldStars.concat(discStars(nebulae,random,canopyPhase,basis)):fieldStars;
+  const {skyRotation}=input;
+  // Rotate the entire realization together, including every filament.
+  // A time or latitude change never shifts a star within its association.
+  if(skyRotation){
+    const v=new THREE.Vector3();
+    for(const star of stars){
+      v.copy(star).applyMatrix3(skyRotation);
+      star.x=v.x;star.y=v.y;star.z=v.z;
+    }
+    for(const {cloud} of nebulae){
+      cloud.centre.applyMatrix3(skyRotation);
+      for(const k of cloud.knots)k.centre.applyMatrix3(skyRotation);
+    }
+  }
   return {
-    seed: input.seed,
+    seed:input.seed,skyRotation,
     theme: input.theme,
     appearance: "direct sky",
     stars,
@@ -587,25 +439,22 @@ export function visibleStarfieldPlan(plan: StarfieldPlan, input: StarfieldVisibi
   const atmosphericNebulaeVisible = input.precipitation === "none"
     && input.clouds !== "overcast"
     && input.time !== "day";
-  const admittedNebulae = input.viewLayer === "subsurface"
-    ? input.subsurfaceOptics?.activeBodyVisible && input.subsurfaceOptics.nebulaTransmission
-      // Every harmonic field has global support above the horizon. Calm clear
-      // water admits at most one exceptional field before point-level clipping.
-      ? plan.nebulae.slice(0, 1)
-      : []
-    : atmosphericNebulaeVisible
-      // Descriptive fields are interleaved through one continuous spherical
-      // canopy, so every field contributes above-horizon points. Geometric
-      // clipping below still removes the actual points beneath the horizon.
-      ? plan.nebulae
-      : [];
-  const visibleNebulaIds = new Set(admittedNebulae.map((nebula) => nebula.id));
+  let brightest:string|undefined;
+  if(input.viewLayer==="subsurface"&&input.subsurfaceOptics?.activeBodyVisible&&input.subsurfaceOptics.nebulaTransmission){
+    let best=threshold;
+    for(const star of plan.stars)if(star.nebulaId&&star.y>0&&star.brightness>=best){
+      brightest=star.nebulaId;best=star.brightness;
+    }
+  }
+  const admittedNebulae=input.viewLayer==="subsurface"
+    ? plan.nebulae.filter(n=>n.id===brightest)
+    : atmosphericNebulaeVisible ? plan.nebulae : [];
   const aboveHorizonStars = plan.stars.filter((star) => star.y > 0);
   const eligibleStars = input.viewLayer === "subsurface"
     && (!input.subsurfaceOptics?.surfaceApertureOpen || !input.subsurfaceOptics.activeBodyVisible)
     ? []
     : aboveHorizonStars.filter((star) => (
-      star.population === "field" || (star.nebulaId !== undefined && visibleNebulaIds.has(star.nebulaId))
+      star.population === "field" || (input.viewLayer==="subsurface" ? !!brightest&&star.nebulaId===brightest : atmosphericNebulaeVisible)
     ));
   const stars = eligibleStars
     .filter((star) => star.brightness >= threshold)
@@ -1094,5 +943,5 @@ export function describeStarfield(plan: StarfieldPlan) {
   const opticalLabel = plan.appearance === "direct through the water surface"
     ? " These are direct refracted sightlines through the water surface, not reflections."
     : "";
-  return `${plan.stars.length} brightness-qualified, artistically enlarged faceted lights spanning radically layered near and far depth, forming one continuous sky-covering white-dominant crystalline canopy with restrained pale cyan, lavender, rose, peach, mint, gold, and jewel-color accents. Abundant irregular glints and occasional larger white jewel facets each carry a visible native-color angular halo; ${plan.counts.nebula} clustered points overlap across ${plan.nebulae.length} real irregular low-frequency harmonic density and luminance fields without separate oval panels, painted clouds, radial kernels, hard islands, or empty gaps. Exuberant independent non-flashing scintillation, strong size breathing, and emphatic bounded non-orbital positional wandering honor reduced-motion preferences without loops, trails, lines, or curls, while scene depth and atmospheric fog keep the canopy behind clouds, waves, vessels, and aircraft.${opticalLabel}`;
+  return `${plan.stars.length} brightness-qualified, artistically enlarged faceted lights spanning radically layered near and far depth, forming one continuous sky-covering white-dominant crystalline canopy with restrained pale cyan, lavender, rose, peach, mint, gold, and jewel-color accents. Abundant irregular glints and occasional larger white jewel facets each carry a visible native-color angular halo; ${plan.counts.nebula} disc lights include associations in ${plan.nebulae.length} molecular clouds. Dust, stellar heating and ionized hydrogen shape each region. Exuberant independent non-flashing scintillation, strong size breathing, and emphatic bounded non-orbital positional wandering honor reduced-motion preferences without loops, trails, lines, or curls, while scene depth and atmospheric fog keep the canopy behind clouds, waves, vessels, and aircraft.${opticalLabel}`;
 }

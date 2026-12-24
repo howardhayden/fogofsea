@@ -904,6 +904,7 @@ type SceneContentsInput = {
   displayedFleet: Record<string, number>;
   displayedAirWing: Record<string, number>;
   formationPlan?: readonly FormationUnit[];
+  observation?: import("./skySystem").Observation;
   solarDirection?: THREE.Vector3;
   lunarDirection?: THREE.Vector3;
   waterLight?: WaterLight;
@@ -926,6 +927,7 @@ export type AtmosphereRuntime = {
 };
 
 export type SceneContents = {
+  seekLight:(seconds:number)=>void;
   setAboveWaterView: (layer: "surface" | "air") => void;
   skyCanopy: ReturnType<typeof createSkyCanopy> | null;
   water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
@@ -984,6 +986,7 @@ export function* stageSceneContents(input:SceneContentsInput):Generator<void,Sce
   const painting=input.painting??selectPainting(climate,time);
   const skyCanopy = viewLayer === "subsurface" ? null : createSkyCanopy(theme, time, atmospherePlan.fog.horizonDensity, solarDirection);
   const vistaSettings={
+    observation:input.observation,skyRotation:starfieldPlan.skyRotation,
     chartSeed:starfieldPlan.seed,skySeed:input.skySeed??starfieldPlan.seed,theme,time,region,
     sun:solarDirection,moon:input.lunarDirection??new THREE.Vector3(0,-1,0),
     fog:atmospherePlan.fog.horizonDensity,pigments:plates[painting],
@@ -1003,7 +1006,7 @@ export function* stageSceneContents(input:SceneContentsInput):Generator<void,Sce
       if (squall) scene.fog.color.multiplyScalar(.63);
       scene.add(createHorizonMist(scene.fog.color, atmospherePlan.fog.horizonDensity));
     }
-    const paint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.nebulae.length, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
+    const paint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.counts.nebula, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
     const clearAir=atmospherePlan.fog.horizonDensity<.016 &&
       ["clear","cumulus","altocumulus"].includes(atmospherePlan.clouds.regime);
     sunlit=clearAir && time!=="night" && (viewLayer==="air" || viewLayer==="surface");
@@ -1015,7 +1018,8 @@ export function* stageSceneContents(input:SceneContentsInput):Generator<void,Sce
     paintNightCanopy(skyCanopy.material, paint, theme === "light", nightSkyExposure(viewLayer, auroraPlan.visible), input.paintTextures, input.onPaintReady,
       painting,starfieldPlan.stars,time,atmospherePlan.clouds,
       input.skyRenderer ?? (climate === "ocean" ? "depth" : "veils"), viewLayer === "sky" && clearAir,solarDirection,sunlit,
-      input.skySeed ?? starfieldPlan.seed,skyCanopy,atmospherePlan.fog.horizonDensity,starfieldPlan.seed,paintable);
+      input.skySeed ?? starfieldPlan.seed,skyCanopy,atmospherePlan.fog.horizonDensity,starfieldPlan.seed,paintable,starfieldPlan,
+      {axis:skyLight.frame.y,rate:-skyLight.plan.observer.rate,sunAt:skyLight.frame.sunAt});
     skyCanopy.material.userData.paintable=paintable && skyCanopy.children.length>0;
     const chart=viewLayer==="stars";
     const visibility=1-THREE.MathUtils.smoothstep(atmospherePlan.fog.horizonDensity,.009,.038);
@@ -1037,14 +1041,14 @@ export function* stageSceneContents(input:SceneContentsInput):Generator<void,Sce
     const masks=starfield?.starBatches.length ? planets.map(createVistaOccluder) : [];
     if(starfield)for(const mask of masks)starfield.root.add(mask);
     const clock=skyCanopy.material.userData.skyClock;
-    const seekMoons=planets.length>1?orbitalMotion(skyLight,planets,masks,solarDirection):null;
+    const seekMoons=orbitalMotion(skyLight,planets,masks);
     if(skyLight.comet){
       const comet=createComet(skyLight.comet,exposure,clock);
       if(sunlit)comet.renderOrder-=1;
       skyCanopy.add(comet);
       const head=masks.length?createCometMask(comet):undefined;
       if(head)starfield?.root.add(head);
-      const seekComet=createCometMotion(skyLight.comet,skyLight.plan,solarDirection,comet,head);
+      const seekComet=createCometMotion(skyLight.comet,skyLight.plan,skyLight.frame,comet,head);
       clock.sampleOrbit=(seconds:number)=>{seekMoons?.(seconds);seekComet(seconds);};
     }else if(seekMoons)clock.sampleOrbit=seekMoons;
   }
@@ -1318,6 +1322,7 @@ export function* stageSceneContents(input:SceneContentsInput):Generator<void,Sce
 
   return {
     setAboveWaterView,
+    seekLight:environment.seekLight,
     skyCanopy,
     water,
     waterGeometry,

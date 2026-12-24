@@ -30,7 +30,7 @@ test("every Stars view keeps the full authored canopy across time, weather and m
         });
         assert.ok(visible === complete, "conditions cannot allocate/re-sort or thin a dedicated Stars canopy");
         assert.equal(visible.stars.length, 15_360);
-        assert.equal(visible.nebulae.length, 16);
+        assert.equal(visible.nebulae.length, complete.nebulae.length);
         assert.equal(visible.counts.nebula, 12_288);
       }
     }
@@ -45,7 +45,7 @@ test("every Stars view keeps the full authored canopy across time, weather and m
 test("32 independent seeds retain dense overlapping coverage, white dominance and native jewels in every sky sector", () => {
   for (const seed of seeds) {
     const complete = completeCanopy(seed);
-    const cells = Array.from({ length: 72 }, () => ({ count: 0, fields: new Set<string>() }));
+    const cells = Array.from({ length: 72 }, () => ({ count: 0, disc: 0 }));
     let white = 0; let pureWhite = 0; let jewels = 0;
     for (const star of complete.stars) {
       const radius = Math.hypot(star.x, star.y, star.z);
@@ -53,7 +53,7 @@ test("32 independent seeds retain dense overlapping coverage, white dominance an
       const longitude = Math.min(11, Math.floor(((Math.atan2(star.z, star.x) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 12));
       const cell = cells[latitude * 12 + longitude];
       cell.count++;
-      if (star.nebulaId) cell.fields.add(star.nebulaId);
+      if(star.population==="nebula")cell.disc++;
       if (star.colorIndex <= STARFIELD_LIMITS.whiteColorIndexMax) white++;
       if (star.colorIndex === 0) pureWhite++;
       if (star.prominence === "jewel") jewels++;
@@ -61,7 +61,7 @@ test("32 independent seeds retain dense overlapping coverage, white dominance an
     assert.equal(complete.stars.length, STARFIELD_LIMITS.maxStars);
     for (const [index, cell] of cells.entries()) {
       assert.ok(cell.count >= 100, `seed ${seed}, equal-area sector ${index}: ${cell.count} stars`);
-      assert.ok(cell.fields.size >= 14, `seed ${seed}, sector ${index}: ${cell.fields.size} overlapping fields`);
+      assert.ok(cell.disc>=90, `seed ${seed}, sector ${index}: ${cell.disc} diffuse and embedded disc stars`);
     }
     assert.ok(white / complete.stars.length >= STARFIELD_LIMITS.minWhiteFraction, `seed ${seed}: white-dominant canopy`);
     assert.ok(pureWhite / complete.stars.length >= STARFIELD_LIMITS.minPureWhiteFraction, `seed ${seed}: pure white facets`);

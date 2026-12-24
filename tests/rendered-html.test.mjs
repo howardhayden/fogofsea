@@ -241,7 +241,7 @@ test("visualization uses five rotatable views and fixed fictional environment da
   ]);
   assert.match(viewModel, /\["stars", "sky", "air", "surface", "subsurface"\]/);
   assert.match(viewModel, /minAzimuthAngle|VIEW_CONFIG|subsurface/s);
-  assert.match(battlefield, /getCelestialState\(scenarioDate, time, observerLatitude, observerLongitude\)/);
+  assert.match(battlefield, /observeSystem\(chart,scenarioDate,time,observerLatitude,observerLongitude,phaseTarget\)/);
   assert.match(battlefield, /document\.hidden/);
   // Render from the browser compositor with no fixed 30 or 60 Hz throttle.
   const clock = await read("../app/displayFrames.ts");

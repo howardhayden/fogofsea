@@ -75,7 +75,7 @@ export default function SeaTrials({ onClose, theme, onThemeChange }: ThemeContro
   const [skyEdition,newSky]=useState(0);
   const [ink,setInk]=useState<SkyPainting|null>(null);
   const [skyRenderer, setSkyRenderer]=useState<SkyRenderer>("wash");
-  const [lunarDate,setLunarDate]=useState("2026-01-29");
+  const [phaseTarget,setPhaseTarget]=useState(135);
   const [habitatId,setHabitatId]=useState("");
   const habitat=marineRegions.find(region=>region.id===habitatId);
   const visitHabitat=(id:string)=>{
@@ -105,7 +105,7 @@ export default function SeaTrials({ onClose, theme, onThemeChange }: ThemeContro
         <Battlefield trialHost={ships.find(([id])=>id===vessel)?.[1]} extreme={event} onTrialLayer={setView} trials drill={drill} skyEdition={skyEdition} painting={painting} skyRenderer={skyRenderer} climate={climate} time={time}
           clouds={rain ? "overcast" : ice || south ? "clear" : "scattered"} precipitation={rain ? "rain" : "none"}
           seaState={cyclone ? 9 : rain ? 6 : ice ? 2 : south ? 1 : 3} visibility={cyclone ? 3 : rain ? 6 : 19} season={regionId==="equatorial-convergence" ? (rain ? "wet" : "dry") : ice ? "winter" : "summer"}
-          scenarioDate={ice ? lunarDate : south ? "2026-01-08" : "2026-06-18"} observerLatitude={habitat?.latitude ?? (ice ? 72 : south ? -68 : 18)} observerLongitude={habitat?.longitude ?? -12}
+          scenarioDate={ice ? "2026-01-29" : south ? "2026-01-08" : "2026-06-18"} phaseTarget={ice ? phaseTarget : undefined} observerLatitude={habitat?.latitude ?? (ice ? 72 : south ? -68 : 18)} observerLongitude={habitat?.longitude ?? -12}
           storming={rain} lightningCapable={rain} windHeading={105} windSpeed={cyclone ? 83 : rain ? 38 : 12}
           currentHeading={81} currentSpeed={1.8} waveHeading={96}
           region={habitat?.name ?? (ice ? "North Passage" : south ? "Antarctic Shelf" : "Outer Sound")} regionId={regionId}
@@ -167,12 +167,12 @@ export default function SeaTrials({ onClose, theme, onThemeChange }: ThemeContro
         </select>
       </label>}
       {canopy && ice && <label className="summon moon-picker">
-        <Icon name="moon"/><span>{lunarDate==="2026-01-29"?"Gibbous":lunarDate==="2026-02-01"?"Full moon":"First quarter"}</span>
+        <Icon name="moon"/><span>{phaseTarget===135?"Gibbous":phaseTarget===180?"Full moon":"First quarter"}</span>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-        <select aria-label="Moon phase" value={lunarDate} onChange={e=>setLunarDate(e.target.value)}>
-          <option value="2026-01-25">First quarter</option>
-          <option value="2026-01-29">Waxing gibbous</option>
-          <option value="2026-02-01">Full moon</option>
+        <select aria-label="Moon phase" title="Visit the closest observable phase in 120 local nights" value={phaseTarget} onChange={e=>setPhaseTarget(Number(e.target.value))}>
+          <option value="90">Near first quarter</option>
+          <option value="135">Waxing gibbous</option>
+          <option value="180">Near full moon</option>
         </select>
       </label>}
       </div>
@@ -180,7 +180,7 @@ export default function SeaTrials({ onClose, theme, onThemeChange }: ThemeContro
         {scenes.map((name,i) => <button type="button" key={name} aria-pressed={!event && scene === name} onClick={() => {summon(null);
           const presetClimate=name==="Polar night"?"arctic":name==="Ice shelf"?"antarctic":"ocean";
           if(habitat?.climate!==presetClimate)setHabitatId("");
-          setScene(name); setInk(null); newSky(n=>n+1);}}><Icon name={weatherIcons[i]}/>{name}</button>)}
+          setScene(name); setInk(null);}}><Icon name={weatherIcons[i]}/>{name}</button>)}
       </div>
 
     </div>

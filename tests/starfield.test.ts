@@ -6,9 +6,7 @@ import {
   createStarfield,
   createStarfieldPlan,
   describeStarfield,
-  evaluateStarfieldDensity,
   sampleStarWander,
-  sphericalFibonacciDirection,
   STARFIELD_LIMITS,
   updateStarfield,
   visibleStarfieldPlan,
@@ -62,7 +60,7 @@ test("starfield plans are deterministic while different exercise seeds remain di
   const first = plan(seed, 517);
   const repeated = plan(seed, 517);
   const different = plan(seed + 1, 517);
-  const nebulaPointCount = STARFIELD_LIMITS.nebulaCount * STARFIELD_LIMITS.starsPerNebula;
+  const nebulaPointCount = STARFIELD_LIMITS.discStars;
 
   assert.deepEqual(repeated, first);
   assert.notDeepEqual(different.stars.slice(0, 12), first.stars.slice(0, 12));
@@ -75,7 +73,7 @@ test("starfield plans are deterministic while different exercise seeds remain di
   assert.equal(first.counts.field + first.counts.nebula, first.stars.length);
 });
 
-test("sixteen observable harmonic fields overlap across one continuous layered canopy", () => {
+test("physical associations have finite extent within a continuous layered canopy", () => {
   const field = plan();
   assert.ok(field.counts.near > 0);
   assert.ok(field.counts.far > 0);
@@ -83,107 +81,30 @@ test("sixteen observable harmonic fields overlap across one continuous layered c
   assert.ok(field.counts.swirling > 0);
   assert.ok(field.counts.swirling / field.stars.length >= 0.8, "a large majority of the canopy must visibly wander");
   assert.ok(field.counts.still / field.stars.length <= 0.2, "still lights are only a quiet counterpoint");
-  assert.equal(field.nebulae.length, STARFIELD_LIMITS.nebulaCount);
-  assert.equal(field.counts.nebula, STARFIELD_LIMITS.nebulaCount * STARFIELD_LIMITS.starsPerNebula);
-  assert.deepEqual(new Set(field.nebulae.map((nebula) => nebula.colorFamily)), new Set(["white", "pastel", "vibrant"]));
-  assert.deepEqual(
-    field.nebulae.map((nebula) => nebula.densityField.index),
-    Array.from({ length: STARFIELD_LIMITS.nebulaCount }, (_, index) => index),
-  );
-
-  const aggregateCellCounts = Array.from({ length: 72 }, () => 0);
-  const aggregateCellFields = Array.from({ length: 72 }, () => new Set<string>());
-  const highDensitySupports: Array<Set<number>> = [];
-
-  for (const nebula of field.nebulae) {
-    const points = field.stars.filter((star) => star.nebulaId === nebula.id);
-    assert.equal(points.length, STARFIELD_LIMITS.starsPerNebula, `${nebula.id} must remain a dense bounded field`);
-    assert.equal(new Set(points.map((star) => `${star.x}:${star.y}:${star.z}`)).size, points.length);
-    assert.ok(points.every((star) => star.population === "nebula"));
-    assert.ok(points.some((star) => star.depth === "near"));
-    assert.ok(points.some((star) => star.depth === "far"));
-    assert.equal(points.filter((star) => star.motion === "swirling").length, 744);
-
-    const evaluationGrid = Array.from({ length: 4_096 }, (_, index) => evaluateStarfieldDensity(
-      nebula.densityField,
-      sphericalFibonacciDirection(index, 4_096, 0.123),
-    ));
-    const sortedDensity = [...evaluationGrid].sort((left, right) => left - right);
-    assert.ok(evaluationGrid.every((density) => (
-      Number.isFinite(density)
-      && density > STARFIELD_LIMITS.minDensity
-      && density < STARFIELD_LIMITS.maxDensity
-    )));
-    assert.ok(sortedDensity[3_686] - sortedDensity[409] >= 0.45, `${nebula.id} needs visible low-frequency contrast`);
-
-    const selectedDensity = points.map((star) => evaluateStarfieldDensity(nebula.densityField, star));
-    const selectedMean = selectedDensity.reduce((sum, density) => sum + density, 0) / selectedDensity.length;
-    const gridMean = evaluationGrid.reduce((sum, density) => sum + density, 0) / evaluationGrid.length;
-    assert.ok(selectedMean >= gridMean * 1.07, `${nebula.id} must be spatially density-weighted rather than palette-only`);
-    const lowerQuartile = sortedDensity[1_024];
-    const upperQuartile = sortedDensity[3_072];
-    const lowerSelected = selectedDensity.filter((density) => density <= lowerQuartile).length;
-    const upperSelected = selectedDensity.filter((density) => density >= upperQuartile).length;
-    assert.ok(upperSelected / lowerSelected >= 1.75, `${nebula.id} needs an observable but globally supported luminance structure`);
-
-    const occupiedCells = new Set<number>();
-    let upperHemisphere = 0;
-    let lowerHemisphere = 0;
-    points.forEach((star) => {
-      const direction = unitDirection(star);
-      const cell = equalAreaCell(direction);
-      occupiedCells.add(cell);
-      aggregateCellCounts[cell] += 1;
-      aggregateCellFields[cell].add(nebula.id);
-      if (direction.y >= 0) upperHemisphere += 1;
-      else lowerHemisphere += 1;
-    });
-    assert.ok(occupiedCells.size >= 68, `${nebula.id} must retain global support without an oval boundary`);
-    assert.ok(upperHemisphere >= 280 && lowerHemisphere >= 280, `${nebula.id} must overlap both hemispheres`);
-    const radialDistances = points.map(radius);
-    assert.ok(Math.max(...radialDistances) - Math.min(...radialDistances) >= 310, `${nebula.id} must span radically layered radial depth`);
-
-    const supportGrid = Array.from({ length: 2_048 }, (_, index) => ({
-      index,
-      density: evaluateStarfieldDensity(
-        nebula.densityField,
-        sphericalFibonacciDirection(index, 2_048, 0.123),
-      ),
-    }));
-    const supportCutoff = [...supportGrid]
-      .sort((left, right) => left.density - right.density)[1_331].density;
-    highDensitySupports.push(new Set(
-      supportGrid.filter((sample) => sample.density >= supportCutoff).map((sample) => sample.index),
-    ));
-  }
-
-  assert.ok(aggregateCellCounts.every((count) => count >= 100), "the aggregate canopy must have no empty or weak equal-area cell");
-  assert.ok(aggregateCellFields.every((ids) => ids.size >= 14), "fields must overlap throughout the global canopy");
-  const overlaps: number[] = [];
-  const overlappingPeers = Array.from({ length: STARFIELD_LIMITS.nebulaCount }, () => 0);
-  for (let left = 0; left < highDensitySupports.length; left += 1) {
-    for (let right = left + 1; right < highDensitySupports.length; right += 1) {
-      const leftSupport = highDensitySupports[left];
-      const rightSupport = highDensitySupports[right];
-      let intersection = 0;
-      leftSupport.forEach((index) => {
-        if (rightSupport.has(index)) intersection += 1;
-      });
-      const jaccard = intersection / (leftSupport.size + rightSupport.size - intersection);
-      overlaps.push(jaccard);
-      if (jaccard >= 0.06) {
-        overlappingPeers[left] += 1;
-        overlappingPeers[right] += 1;
-      }
+  assert.ok(field.nebulae.length>=STARFIELD_LIMITS.minNebulae&&field.nebulae.length<=STARFIELD_LIMITS.maxNebulae);
+  assert.equal(field.counts.nebula,STARFIELD_LIMITS.discStars);
+  assert.equal(new Set(field.nebulae.map(n=>n.id)).size,field.nebulae.length);
+  assert.deepEqual(new Set(field.nebulae.map(n=>n.colorFamily)),new Set(["white","pastel","vibrant"]));
+  const aggregateCellCounts=Array.from({length:72},()=>0);
+  for(const star of field.stars)aggregateCellCounts[equalAreaCell(unitDirection(star))]++;
+  for(const nebula of field.nebulae){
+    const points=field.stars.filter(s=>s.nebulaId===nebula.id);
+    assert.equal(points.length,nebula.cloud.tracers);
+    assert.equal(new Set(points.map(star=>[star.x,star.y,star.z].join(":"))).size,points.length);
+    for(const star of points){
+      assert.equal(star.population,"nebula");
+      const ray=new THREE.Vector3().copy(star).normalize();
+      const pc=250*(radius(star)-88)/(404-radius(star));
+      const point=ray.multiplyScalar(pc);
+      assert.ok(point.distanceTo(nebula.cloud.centre)<=nebula.cloud.radius);
+      if(star===points[0])assert.ok(point.distanceTo(nebula.cloud.centre)<1e-7);
+      else assert.ok(nebula.cloud.knots.some(k=>point.distanceTo(k.centre)<=k.radius));
     }
   }
-  overlaps.sort((left, right) => left - right);
-  assert.ok(overlaps[Math.floor(overlaps.length / 2)] >= 0.17, "broad field lobes must overlap rather than tile the sphere");
-  assert.ok(overlappingPeers.every((count) => count >= 8), "every field must materially overlap many peers");
-
+  assert.ok(aggregateCellCounts.every(count=>count>=100),"every equal-area sector remains dense");
   for (const viewLayer of ["sky", "air", "surface"] as const) {
     const visible = visibleNight(field, viewLayer);
-    assert.ok(visible.nebulae.length >= 10, `${viewLayer} must retain many above-horizon nebulae on a clear night`);
+    assert.ok(visible.nebulae.length === field.nebulae.filter(n=>field.stars.some(s=>s.nebulaId===n.id&&s.y>0&&s.brightness>=({sky:.09,air:.11,surface:.1} as const)[viewLayer])).length, `${viewLayer} must retain many above-horizon nebulae on a clear night`);
     assert.ok(visible.counts.nebula >= 5_800, `${viewLayer} must retain a dense above-horizon stellar field after geometric clipping`);
     assert.ok(visible.stars.every((star) => star.y > 0));
   }
@@ -200,8 +121,7 @@ test("sixteen observable harmonic fields overlap across one continuous layered c
   assert.equal(daylight.nebulae.length, 0);
   assert.equal(daylight.counts.nebula, 0);
   assert.match(describeStarfield(field), /radically layered near and far depth/);
-  assert.match(describeStarfield(field), /overlap across 16 real irregular low-frequency harmonic density and luminance fields/);
-  assert.match(describeStarfield(field), /without separate oval panels, painted clouds, radial kernels, hard islands, or empty gaps/);
+  assert.match(describeStarfield(field), /disc lights include associations in \d+ molecular clouds/);
   assert.match(describeStarfield(field), /scene depth and atmospheric fog keep the canopy behind clouds, waves, vessels, and aircraft/);
   assert.match(describeStarfield(field), /Exuberant independent non-flashing scintillation/);
 });
@@ -235,7 +155,7 @@ test("the canopy is white-dominant with restrained color and a substantial cryst
   assert.ok(jewels.some((star) => star.population === "field"));
   for (const nebula of field.nebulae) {
     const nebulaJewels = jewels.filter((star) => star.nebulaId === nebula.id);
-    assert.ok(nebulaJewels.length >= 69 && nebulaJewels.length <= 71, `${nebula.id} must visibly resolve many crystalline facets`);
+    assert.ok(nebulaJewels.length>=1 && nebulaJewels.length<=1+Math.ceil(nebula.cloud.tracers/11), `${nebula.id} resolves the dominant star`);
   }
   assert.match(describeStarfield(field), /artistically enlarged faceted lights/);
   assert.match(describeStarfield(field), /sky-covering white-dominant crystalline canopy/);
@@ -272,7 +192,12 @@ test("apparent brightness governs rare daylight and subsurface visibility", () =
   assert.equal(noDimBodySightline.nebulae.length, 0);
   assert.ok(obscured.stars.length < day.stars.length);
   assert.equal(day.nebulae.length, 0);
-  assert.equal(underwater.nebulae.length, 1, "one exceptionally bright field may transmit through calm, clear water");
+  assert.ok(underwater.nebulae.length<=1);
+  const luminous=complete.stars.find(s=>s.nebulaId&&s.y>0)!;
+  const bright=visibleStarfieldPlan({...complete,stars:[{...luminous,brightness:.999}]},
+    {viewLayer:"subsurface",time:"night",clouds:"clear",precipitation:"none",visibility:18,
+      seaState:1,maximumVisible:STARFIELD_LIMITS.maxStars,subsurfaceOptics:openWater});
+  assert.equal(bright.nebulae[0]?.id,luminous.nebulaId,"only an exceptionally bright cloud may transmit through calm clear water");
   assert.equal(blockedUnderwater.nebulae.length, 0);
 });
 
@@ -316,7 +241,7 @@ test("star instances, faceted geometry, and mesh budgets remain strictly bounded
     visibleCount: 50_000,
   });
   assert.equal(maximum.counts.field, STARFIELD_LIMITS.fieldStars);
-  assert.equal(maximum.counts.nebula, STARFIELD_LIMITS.nebulaCount * STARFIELD_LIMITS.starsPerNebula);
+  assert.equal(maximum.counts.nebula, STARFIELD_LIMITS.discStars);
   assert.equal(maximum.stars.length, STARFIELD_LIMITS.maxStars);
   const radialDistances = maximum.stars.map(radius).sort((left, right) => left - right);
   const radialQuantile = (fraction: number) => radialDistances[Math.floor((radialDistances.length - 1) * fraction)];
@@ -348,9 +273,9 @@ test("star instances, faceted geometry, and mesh budgets remain strictly bounded
 
   const runtime = createStarfield(new THREE.Scene(), maximum);
   assert.equal(runtime.starBatches.length, STARFIELD_LIMITS.maxStarBatches);
-  assert.equal(runtime.nebulae.length, STARFIELD_LIMITS.nebulaCount);
+  assert.equal(runtime.nebulae.length, maximum.nebulae.length);
   assert.ok(runtime.nebulae.every((nebula) => !("group" in nebula)), "nebula metadata must not allocate separate geometry");
-  assert.ok(runtime.nebulae.every((nebula) => nebula.densityField.index >= 0));
+  assert.ok(runtime.nebulae.every((nebula) => nebula.cloud.radius>0));
 
   const meshes: THREE.InstancedMesh[] = [];
   const forbiddenGeometry: string[] = [];

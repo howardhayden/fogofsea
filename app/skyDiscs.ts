@@ -245,6 +245,7 @@ function skyDisc(light: DiscLight, prominence: CelestialProminence, alwaysOnTop:
     twilight ? (bright ? 0xffecc5 : 0xffdeaf) : 0xfff5c1;
   const uniforms = {
     uClock: clock, uRadius: { value: radius },
+    uTransit:{value:new THREE.Vector3()},uEclipse:{value:1},
     // The chart's .34 opacity is the reference exposure for the new
     // premultiplied corona. Other views receive less scattered light.
     uStrength: { value: moon ? prominence.haloOpacity : Math.sqrt(prominence.haloOpacity/.34) },
@@ -275,7 +276,18 @@ function skyDisc(light: DiscLight, prominence: CelestialProminence, alwaysOnTop:
         varying float vLight, vCut;
         uniform float uTwilight, uStrength;
         uniform vec3 uSun, uTint;
-        ${effect}`,
+        uniform vec3 uTransit;
+        uniform float uEclipse;
+        #define main discLight
+        ${effect}
+        #undef main
+        void main(){
+          if(uTransit.z>0. && distance(vDisc,uTransit.xy)<uTransit.z)discard;
+          discLight();
+          #ifdef LUNAR
+            gl_FragColor.rgb*=mix(vec3(.34,.085,.057),vec3(1.),uEclipse);
+          #endif
+        }`,
       transparent: halo,
       depthTest: !alwaysOnTop,
       depthWrite: !halo && !alwaysOnTop,

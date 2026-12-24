@@ -1,18 +1,22 @@
 import { Matrix3, Vector3 } from "three";
 import { vistaDesign } from "./vistaDesign";
 import { seededRandom } from "./viewModel";
-import { createStarfieldDensityField } from "./starfield";
 
-/** The chart's shared density harmonic fixes the orientation of the disc.
+
+/** The disc and local cloud distribution share an inertial frame.
  * Derive this once from the unfiltered chart. An observer changing altitude,
  * exposure, weather or palette must see the same distant landmarks. */
-export function galacticFrame(chartSeed: number, skySeed?:number) {
-  const { sharedAxis: axis, sampleOffset, tangent } = createStarfieldDensityField(chartSeed, 0);
+export function galacticFrame(chartSeed: number, skySeed?:number,skyRotation?:Matrix3) {
+  const layout=seededRandom(chartSeed^0x73a9b451);
+  const phase=layout()*2*Math.PI;
+  const y=layout()*2-1, az=layout()*2*Math.PI;
+  const axis=new Vector3(Math.cos(az)*Math.sqrt(1-y*y),y,Math.sin(az)*Math.sqrt(1-y*y));
+  const sampleOffset=layout();
   const side = axis.x < 0 ? -1 : 1;
   const system=skySeed===undefined?null:vistaDesign(chartSeed,skySeed);
   const random=seededRandom(system?.seed??chartSeed);
   const roll=side*(system ? system.inclination : .34+.46*Math.abs(axis.y));
-  const centre = new Vector3(side * (.080 + .075 * sampleOffset), .095 + .061 * tangent.y, -1).normalize();
+  const centre = new Vector3(side * (.080 + .075 * sampleOffset), .095 + .061 * Math.sin(phase), -1).normalize();
   if(system) centre.set(.72*(random()-.5),.033+.41*random(),-1).normalize();
   const pole = new Vector3(-Math.sin(roll), Math.cos(roll), 0);
   const along = new Vector3().crossVectors(centre, pole).normalize();
@@ -39,6 +43,11 @@ export function galacticFrame(chartSeed: number, skySeed?:number) {
   const satellite = new Matrix3().set(
     major.x, major.y, major.z, minor.x, minor.y, minor.z, -companion.x, -companion.y, -companion.z,
   );
+  if(skyRotation){
+    const inverse=skyRotation.clone().transpose();
+    basis.multiply(inverse);
+    satellite.multiply(inverse);
+  }
   return { basis, satellite, phase: system ? random() : .5 + .5 * axis.z };
 }
 

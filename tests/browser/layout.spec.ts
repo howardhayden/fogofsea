@@ -1399,10 +1399,26 @@ test("celestial recap is compact by default and remains user-toggleable at suppl
   }
 });
 
+// Reproduce a guided-session moon below the local horizon, without
+// changing the orbit or substituting a mocked position in the game.
+async function belowHorizonSession(page:Page){
+  await page.addInitScript(()=>{
+    const original=crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues=function<T extends ArrayBufferView>(values:T):T{
+      if(values instanceof Uint32Array && values.length===1){
+        values[0]=2;
+        return values;
+      }
+      return original(values);
+    };
+  });
+}
+
 test("current view and Sun or Moon recap remain perceptible directional glass in both themes", async ({ page }, testInfo) => {
   desktopOnly(testInfo.project.name);
   test.setTimeout(120_000);
 
+  await belowHorizonSession(page);
   for (const viewport of [screenshotViewports.desktop, { width: 320, height: 800 }, screenshotViewports.portrait]) {
     await page.setViewportSize(viewport);
     await openSession(page);
@@ -1573,6 +1589,7 @@ test("below-horizon direction is integrated into one toggleable celestial surfac
   test.setTimeout(120_000);
   desktopOnly(testInfo.project.name);
 
+  await belowHorizonSession(page);
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
     await openSession(page);

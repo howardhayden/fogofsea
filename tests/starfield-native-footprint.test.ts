@@ -1,12 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createStarfieldPlan } from "../app/starfield";
-import { createStarPlacements, VIEW_CONFIG } from "../app/viewModel";
+import type { StarfieldStar } from "../app/starfield";
+import { VIEW_CONFIG } from "../app/viewModel";
 import { matchNativeStarComponent, projectNativeStarFootprints } from "./helpers/starfield-native-footprint";
 import { RECOVERED_NATIVE_JEWEL as fixture } from "./helpers/starfield-native-jewel-fixture";
 
-const plan = createStarfieldPlan({ seed: 255_880_124, theme: "dark", placements: createStarPlacements(255_880_124, 3_072), visibleCount: 3_072 });
-const footprints = projectNativeStarFootprints(plan.stars, fixture.width, fixture.height);
+// The recovered raster is historical. Keep its corresponding original
+// star and index here. Live footprints still use the full generated chart
+// and actual observer rotation in browser/starfield.spec.ts.
+const originalStar:StarfieldStar={
+  x:-67.09384603167808,y:-2.885340566858119,z:-97.24938064029607,
+  scale:1.412302997878912,rotation:4.689072744804174,colorIndex:8,depth:"near",motion:"swirling",
+  population:"nebula",prominence:"jewel",nebulaId:"nebula-9",twinkleBand:1,brightness:.8241919715614803,
+};
+const originalStars:StarfieldStar[]=[];
+originalStars[9_610]=originalStar;
+const footprints=projectNativeStarFootprints(originalStars,fixture.width,fixture.height);
 const pixels = fixture.rows.flatMap((row, y) => [...row].flatMap((value, x) => (
   value === "#" ? [(fixture.y + y) * fixture.width + fixture.x + x] : []
 )));
@@ -59,9 +68,9 @@ test("NATIVE-GATE-04: missing source, oversized source, invalid masks and off-ce
   assert.equal(match([NaN]), null);
   assert.equal(match([-1]), null);
   assert.equal(match([fixture.width * fixture.height]), null);
-  const source = plan.stars[9_610];
+  const source = originalStar;
   assert.deepEqual(projectNativeStarFootprints([{ ...source, scale: 1.93 }], fixture.width, fixture.height), []);
-  assert.throws(() => projectNativeStarFootprints(plan.stars, 0, fixture.height), RangeError);
+  assert.throws(() => projectNativeStarFootprints(originalStars, 0, fixture.height), RangeError);
   const corner = pixels.filter((index) => index % fixture.width < 48);
   assert.ok(corner.length);
   assert.equal(match(corner), null);

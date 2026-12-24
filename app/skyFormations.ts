@@ -185,6 +185,7 @@ const vertex=shared+illumination+galacticCoordinates+/* glsl */ `
   attribute vec4 guide, shape, source, cycle;
   uniform sampler2D skyDensity;
   uniform float fromDeck;
+  uniform mat3 chartFromHorizon;
 
   // Each mark keeps its bearing, source and footprint. The mass expands
   // about a still core. The thinner ends lag behind the central updraft.
@@ -224,7 +225,8 @@ const vertex=shared+illumination+galacticCoordinates+/* glsl */ `
     vIrradiance=vec4(0.);
     vOpen=1.;
     if(fromDeck<.5) {
-      vec2 angular=vec2(.5+atan(ray.x,-ray.z)*.159154943,.5+asin(clamp(ray.y,-1.,1.))*.318309886);
+      vec3 chart=chartFromHorizon*ray;
+      vec2 angular=vec2(.5+atan(chart.x,-chart.z)*.159154943,.5+asin(clamp(chart.y,-1.,1.))*.318309886);
       vIrradiance=textureLod(skyDensity,angular,2.17);
       // Leave windows through the billowing washes onto distant landmarks.
       vec3 field=galacticBasis*ray;

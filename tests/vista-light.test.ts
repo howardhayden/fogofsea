@@ -10,12 +10,11 @@ const day:VistaSettings={
 };
 
 test("the linear environment preserves highlights and points the beam at the light source",()=>{
-  const {probe,direction}=makeVista(day);
+  const {probe,direction,frame}=makeVista(day);
   assert.equal(probe.type,THREE.HalfFloatType);
   assert.equal(probe.wrapS,THREE.RepeatWrapping);
   assert.equal(probe.minFilter,THREE.LinearFilter);
   assert.ok(Math.abs(direction.length()-1)<1e-6);
-  assert.ok(Math.max(direction.dot(day.sun),direction.dot(day.moon))<.918);
   const {width,height,data}=probe.image;
   assert.ok(data instanceof Uint16Array);
   let peak=0,at=0;
@@ -29,7 +28,7 @@ test("the linear environment preserves highlights and points the beam at the lig
   const az=((at%width+.5)/width-.5)*2*Math.PI;
   const alt=((Math.floor(at/width)+.5)/height-.5)*Math.PI;
   const ray=new THREE.Vector3(Math.cos(alt)*Math.sin(az),Math.sin(alt),-Math.cos(alt)*Math.cos(az));
-  assert.ok(ray.dot(day.sun)>.998);
+  assert.ok(ray.dot(frame.sunAt(new THREE.Vector3(),0))>.998);
   const dusk=makeVista({...day,time:"dusk",theme:"dark",pigments:plates.ember});
   assert.deepEqual(dusk.direction,direction);
   assert.notDeepEqual(probe.image.data,dusk.probe.image.data);
@@ -57,8 +56,9 @@ test("a voyage shares the map between cameras until its last user releases it",(
   a.dispose();
 });
 
-test("changing skies varies worlds and orbits without eclipsing navigational lights or other worlds",()=>{
+test("host bearings sample the entire sphere independently of lighting, weather or framing",()=>{
   const main=new Set<string>(),sizes=new Set<number>(),locations=new Set<string>();
+  const octants=new Set<string>();
   for(let skySeed=1;skySeed<=256;skySeed++){
     // Move both lights through the favoured northern bearings.
     const sun=new THREE.Vector3(Math.sin(skySeed)*.4,.05+.31*Math.cos(skySeed),-1).normalize();
@@ -69,6 +69,7 @@ test("changing skies varies worlds and orbits without eclipsing navigational lig
     main.add(worlds[0].terrain);
     sizes.add(worlds.length);
     locations.add(worlds[0].direction.toArray().join(","));
+    octants.add(worlds[0].direction.toArray().map(Math.sign).join(","));
     assert.ok(worlds.length>=1 && worlds.length<=3);
     assert.equal(worlds.length,dark.length);
     for(const [i,world] of worlds.entries()){
@@ -77,13 +78,10 @@ test("changing skies varies worlds and orbits without eclipsing navigational lig
       assert.equal(world.angularRadius,dark[i].angularRadius);
       assert.deepEqual(world.direction,dark[i].direction);
       assert.ok(Math.abs(world.direction.length()-1)<1e-7);
-      assert.ok(world.direction.angleTo(sun)>world.extent+.18);
-      assert.ok(world.direction.angleTo(moon)>world.extent+.18);
-      for(const other of worlds.slice(0,i)){
-        assert.ok(world.direction.angleTo(other.direction)>world.extent+other.extent+.038);
-      }
+      assert.ok(world.angularRadius>0 && world.angularRadius<=world.extent);
     }
   }
+  assert.equal(octants.size,8);
   assert.equal(main.size,6);
   assert.deepEqual([...sizes].sort(),[1,2,3]);
   assert.ok(locations.size>250);

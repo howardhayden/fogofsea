@@ -87,7 +87,7 @@ export default function SeaChallenge({ theme, onBack }: { theme: "light" | "dark
   return <div className="live-match" data-live={frame.phase} data-mode="shared">
     <div className="live-scene" inert>
       <Suspense fallback={null}>
-        <Battlefield climate="ocean" time="dusk" clouds="scattered" precipitation="none" seaState={3} visibility={18} season="summer"
+        <Battlefield matchSeed={s.seed} climate="ocean" time="dusk" clouds="scattered" precipitation="none" seaState={3} visibility={18} season="summer"
           scenarioDate="2026-06-18" observerLatitude={18} observerLongitude={-12} storming={false} lightningCapable={false}
           windHeading={105} windSpeed={12} currentHeading={81} currentSpeed={1.8} waveHeading={96} region="Outer Sound"
           regionId="open-ocean" fleet={fleet} airWing={airWing} lowSignatureFleet={0} lowSignatureAircraft={0} exerciseId={3}

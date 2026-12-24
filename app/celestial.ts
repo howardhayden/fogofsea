@@ -12,6 +12,7 @@ export type CelestialBodyState = {
 export type CelestialState = {
   date: Date;
   localTimeLabel: string;
+  clock?: string;
   observer: { latitude: number; longitude: number };
   sun: CelestialBodyState;
   moon: CelestialBodyState & {
@@ -34,6 +35,11 @@ const PHASES = [
   { maximum: 337.5, name: "waning crescent", glyph: "🌘" },
   { maximum: 360, name: "new moon", glyph: "🌑" },
 ];
+
+export function phaseDescriptor(phaseAngle:number) {
+  const phase=PHASES.find(item=>phaseAngle<item.maximum)??PHASES[PHASES.length-1];
+  return {phaseName:phase.name,phaseGlyph:phase.glyph};
+}
 
 function scenarioDate(calendarDate: string, time: CelestialTime, longitude: number) {
   const hour = time === "dawn" ? 6 : time === "day" ? 13 : time === "dusk" ? 18 : 23;

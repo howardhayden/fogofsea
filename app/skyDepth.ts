@@ -1,7 +1,7 @@
 // A short integration through a wind-sheared layer. The same moving medium
 // both emits and absorbs light. No camera-space masks or history buffers.
 export const depthSky = /* glsl */ `
-  vec3 atmosphere(vec2 p,vec3 look) {
+  vec3 atmosphere(vec2 p,vec3 look,float irradiance) {
     float chart = step(.99,nightPaintExposure);
     float polar = 1.-step(.5,nightPaintExposure);
     float speed = length(skyWind);
@@ -18,7 +18,7 @@ export const depthSky = /* glsl */ `
     float yaw = cos(2.*bearing+.16);
     float tilt = dot(look.xz,vec2(.071*yaw,.023))+.024*look.x*sin(phase*.61+bearing);
     vec2 base = vec2(p.x+skyShift+(.005+.011*yaw)*look.y,.488+height+tilt);
-    float wide = textureLod(skyDensity,p,2.32).r;
+    float wide = irradiance;
     vec2 bend = vec2(sin(4.3*look.y-2.*look.x+phase),
                      cos(3.6*look.x+2.9*look.z-.81*phase+bearing));
     vec2 broad = base + .011*bend-vec2(advance*.77,0.);

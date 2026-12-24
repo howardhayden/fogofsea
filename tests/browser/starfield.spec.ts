@@ -1,3 +1,4 @@
+import { Matrix3 } from "three";
 import { selectPlotLayer } from "./helpers/plot";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createStarfieldPlan, STARFIELD_LIMITS } from "../../app/starfield";
@@ -302,9 +303,9 @@ function expectRenderedComposition(
   }
 }
 
-function exactWhiteDominantModelComposition(seed: number) {
+function exactWhiteDominantModelComposition(seed: number, skySeed:number, skyRotation:Matrix3) {
   const plan = createStarfieldPlan({
-    seed,
+    seed,skySeed,skyRotation,
     theme: "dark",
     placements: createStarPlacements(seed, STARFIELD_LIMITS.fieldStars),
     visibleCount: STARFIELD_LIMITS.fieldStars,
@@ -352,27 +353,33 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   const canvas = plot.locator(":scope > canvas");
   const compact = (page.viewportSize()?.width ?? 1_000) <= 760;
   // 0x00c0ffee seeds the deterministic crypto stream; the application then
-  // derives its actual model seed from the scenario identity and first word.
+  // derives its actual model seed from the voyage entropy and sky edition.
   // Prove and use the seed rendered by this exact canvas so model evidence
   // cannot silently describe a different starfield.
   const renderedSeed = Number(await plot.getAttribute("data-starfield-seed"));
-  expect(renderedSeed).toBe(255_880_124);
+  const skySeed=Number(await plot.getAttribute("data-sky-seed"));
+  const values=(await plot.getAttribute("data-sky-rotation"))!.split(",").map(Number);
+  const skyRotation=new Matrix3().fromArray(values);
+  expect(skyRotation.determinant()).toBeCloseTo(1,10);
+  expect(renderedSeed).toBe(3_455_804_930);
+  expect(skySeed).toBe(877_532_645);
+  await expect(plot).toHaveAttribute("data-starfield-nebulae","20");
   await expect(plot).toHaveAttribute("data-starfield-animation", "still");
-  const modelComposition = exactWhiteDominantModelComposition(renderedSeed);
+  const modelComposition = exactWhiteDominantModelComposition(renderedSeed,skySeed,skyRotation);
   expect(modelComposition).toEqual({
     total: 15_360,
-    whiteOrNearWhite: 12_187,
-    pureWhite: 5_389,
-    colorAccents: 3_173,
-    paleGoldLights: 423,
-    jewelFacets: 1_424,
+    whiteOrNearWhite: 12_110,
+    pureWhite: 5_441,
+    colorAccents: 3_250,
+    paleGoldLights: 333,
+    jewelFacets: 1_442,
     movingLights: 14_880,
     stillLights: 480,
     shiftHzRange: [0.18, 0.48],
     shiftDistanceRange: [2.8, 9.6],
     halo: { radius: 1.5, alphaFactor: 0.26, maximumAlpha: 0.23 },
-    radialRange: 315.935,
-    radialQuantiles: [124.884, 154.66, 204.076, 263.857, 325.834, 367.492, 385.847],
+    radialRange: 315.96,
+    radialQuantiles: [127.107, 155.681, 206.419, 264.635, 325.757, 367.153, 385.6],
   });
   await testInfo.attach("starfield-model-composition.json", {
     body: JSON.stringify(modelComposition, null, 2),
@@ -433,7 +440,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
     expect(Math.max(0, ...oversized.map((pixels) => pixels.length))).toBe(darkMetrics.largest);
   }
   const footprints = projectNativeStarFootprints(createStarfieldPlan({
-    seed: renderedSeed, theme: "dark", placements: createStarPlacements(renderedSeed, STARFIELD_LIMITS.fieldStars),
+    seed: renderedSeed, skySeed, skyRotation, theme: "dark", placements: createStarPlacements(renderedSeed, STARFIELD_LIMITS.fieldStars),
     visibleCount: STARFIELD_LIMITS.fieldStars,
   }).stars, darkMetrics.width, darkMetrics.height);
   const nativeProofs = oversized.map((pixels) => ({
@@ -543,8 +550,9 @@ test("the star layer exposes a bounded deterministic model and an equivalent scr
   expect(field.fieldStars).toBeGreaterThan(0);
   expect(field.fieldStars).toBeLessThanOrEqual(3_072);
   expect(field.nebulaStars).toBeGreaterThan(768);
-  expect(field.nebulaStars).toBeLessThanOrEqual(16 * 768);
-  expect(field.nebulae).toBe(16);
+  expect(field.nebulaStars).toBe(12_288);
+  expect(field.nebulae).toBeGreaterThanOrEqual(12);
+  expect(field.nebulae).toBeLessThanOrEqual(30);
   expect(field.meshes).toBe(1);
   expect(field.occlusion).toBe("scene-depth");
   expect(field.animation).toBe("still");
@@ -566,7 +574,7 @@ test("the star layer exposes a bounded deterministic model and an equivalent scr
   await expect(description).toContainText("artistically enlarged faceted lights spanning radically layered near and far depth");
   await expect(description).toContainText("sky-covering white-dominant crystalline canopy");
   await expect(description).toContainText("restrained pale cyan, lavender, rose, peach, mint, gold, and jewel-color accents");
-  await expect(description).toContainText("clustered points overlap across 16 real irregular low-frequency harmonic density and luminance fields");
+  await expect(description).toContainText(`disc lights include associations in ${field.nebulae} molecular clouds`);
   await expect(description).toContainText("scene depth and atmospheric fog keep the canopy behind clouds, waves, vessels, and aircraft");
   await expect(description).toContainText(/bounded non-orbital positional wandering/);
 

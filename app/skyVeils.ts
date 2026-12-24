@@ -40,7 +40,7 @@ export const veilSky = /* glsl */ `
     c *= .62 + .31*mass.r + .19*trail.r + .15*fine.r;
     return vec4(c, shape);
   }
-  vec3 atmosphere(vec2 p, vec3 look) {
+  vec3 atmosphere(vec2 p, vec3 look,float irradiance) {
     float chart = step(.99,nightPaintExposure);
     float polar = 1. - step(.5,nightPaintExposure);
     float speed = length(skyWind);
@@ -58,7 +58,7 @@ export const veilSky = /* glsl */ `
     vec2 upper = vec2(lon + .14 * alt, .5 + alt) + shift * .54 + drift;
     vec3 haze = textureLod(skyBrush,upper,3.41).rgb;
     vec3 mist = textureLod(skyBrush,vec2(upper.x-.017*age,.5+1.4*alt),1.84).rgb;
-    float stars = textureLod(skyDensity,p,2.26).r;
+    float stars = irradiance;
     float light = .50 * haze.g + .43 * haze.b + .22 * mist.r + .16 * stars;
     // The colour temperature cools overhead. The lower atmosphere
     // carries the luminous colour of the scene even in cloud breaks.

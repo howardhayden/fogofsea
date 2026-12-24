@@ -1,5 +1,5 @@
-import {Vector3} from "three";
-import type {OrbitPlan,Track} from "./orbitPlan";
+import {Matrix3,Vector3} from "three";
+import {GRAVITY,type OrbitPlan,type Track} from "./orbitPlan";
 import {seededRandom,stableSeed} from "./viewModel";
 
 const tau=2*Math.PI;
@@ -35,6 +35,10 @@ export function orbitPosition(out:Vector3,t:Track,seconds:number,observerRate=0)
 export interface OrbitFrame {
   x:Vector3;y:Vector3;z:Vector3;
   observer:Track;
+  epoch?:number;
+  sunAt?:(out:Vector3,seconds:number)=>Vector3;
+  moonAt?:(out:Vector3,seconds:number)=>Vector3;
+  inertialAt?:(out:Vector3,source:Vector3,seconds:number)=>Vector3;
 }
 export interface Projection {
   direction:Vector3;distance:number;angularRadius:number;extent:number;
@@ -42,7 +46,7 @@ export interface Projection {
 
 export function sightline(out:Vector3,frame:OrbitFrame,t:Track,seconds:number){
   const {x,y,z,observer}=frame;
-  orbitPosition(out,t,seconds,observer.rate);
+  orbitPosition(out,t,(frame.epoch??0)+seconds,observer.rate);
   const a=out.x-observer.axis,b=out.y,c=out.z;
   out.copy(x).multiplyScalar(a).addScaledVector(y,b).addScaledVector(z,c);
   out.y-=observer.body.radius;
@@ -55,85 +59,91 @@ function projection(ray:Vector3,radius:number,extentScale:number):Projection{
     extent:Math.asin(extentScale*radius/distance)};
 }
 
-function frameFor(primary:Vector3,observer:Track,twist:number):OrbitFrame{
-  const sea=observer.body.radius;
-  const range=Math.sqrt(observer.axis**2-sea**2*(1-primary.y**2))-primary.y*sea;
-  const x=primary.clone().multiplyScalar(-range);
-  x.y-=sea;
-  x.normalize();
-  const z=x.clone().cross(new Vector3(0,1,0)).normalize().applyAxisAngle(x,twist);
-  return {x,y:z.clone().cross(x),z,observer};
+export type SurfaceSite={latitude:number;longitude:number;day:number;hour:number};
+export type SkyFrame=Required<OrbitFrame> & {
+  skyRotation:Matrix3;
+  solarPeriod:number;
+  stellarRate:number;
+  starVector:(out:Vector3,seconds:number)=>Vector3;
+};
+
+// Fixed to the ocean world's meridian. In local coordinates +X is east,
+// +Y up and -Z north. Latitude and longitude belong to the observer,
+// and the subplanetary longitude belongs to the system, never the camera.
+// The host's stellar orbit and the moons' reference plane share a node
+// at the epoch. The invariable plane can be tilted relative to the equator.
+export function surfaceFrame(plan:OrbitPlan,seed:number,site:SurfaceSite):SkyFrame {
+  const random=seededRandom(stableSeed(seed,"pole"));
+  const tilt=plan.obliquity,c=Math.cos(tilt),s=Math.sin(tilt);
+  const meridian=random()*tau+site.longitude*tau/360;
+  const phi=site.latitude*tau/360;
+  const {observer,starDistance}=plan;
+  const y=new Vector3(0,Math.sin(phi),-Math.cos(phi));
+  const x=new Vector3(0,Math.cos(phi),Math.sin(phi)).applyAxisAngle(y,-meridian);
+  const z=x.clone().cross(y);
+  const stellarRate=Math.sqrt(GRAVITY*(plan.starMass+plan.primary.mass)/starDistance**3);
+  const solarRate=observer.rate-stellarRate;
+  const solarPeriod=tau/solarRate;
+  // Calendar dates count local solar days. Solve the apparent hour angle
+  // including obliquity instead of imposing a 24-hour rotation period.
+  const target=tau*(site.day+site.hour/24)-meridian;
+  let epoch=target/solarRate;
+  for(let k=0;k<6;k++){
+    const a=stellarRate*epoch;
+    const theta=observer.rate*epoch;
+    const q=observer.axis/starDistance;
+    const apparent=Math.atan2(c*Math.sin(a)+q*Math.sin(theta),Math.cos(a)+q*Math.cos(theta));
+    const offset=Math.atan2(Math.sin(apparent-a),Math.cos(apparent-a));
+    epoch=(target+offset)/solarRate;
+  }
+  const inertialAt=(out:Vector3,source:Vector3,seconds:number)=>{
+    const a=observer.rate*(epoch+seconds),cos=Math.cos(a),sin=Math.sin(a);
+    const radial=source.x,normal=c*source.y-s*source.z,tangent=s*source.y+c*source.z;
+    return out.copy(x).multiplyScalar(cos*radial-sin*tangent)
+      .addScaledVector(y,normal).addScaledVector(z,sin*radial+cos*tangent);
+  };
+  const starVector=(out:Vector3,seconds:number)=>{
+    const a=stellarRate*(epoch+seconds);
+    out.set(-Math.cos(a)*starDistance,0,Math.sin(a)*starDistance);
+    inertialAt(out,out,seconds).addScaledVector(x,-observer.axis);
+    out.y-=observer.body.radius;
+    return out;
+  };
+  const frame:SkyFrame={x,y,z,epoch,observer,stellarRate,solarPeriod,inertialAt,starVector,
+    sunAt:(out,seconds)=>starVector(out,seconds).normalize(),
+    moonAt:(out,seconds)=>sightline(out,frame,plan.navigator,seconds).normalize(),
+    skyRotation:new Matrix3()};
+  const basis=frame.skyRotation.elements;
+  const ray=new Vector3();
+  for(let i=0;i<3;i++){
+    ray.set(0,0,0).setComponent(i,1);
+    inertialAt(ray,ray,0).toArray(basis,i*3);
+  }
+  return frame;
 }
 
-function clear(p:Projection,sun:Vector3,moon:Vector3){
-  const limit=Math.cos(Math.max(.42,p.extent+.18));
-  return p.direction.y>Math.sin(p.extent+.008) && p.direction.dot(sun)<limit && p.direction.dot(moon)<limit;
+export function planetRay(out:Vector3,frame:SkyFrame,track:Track,seconds:number){
+  orbitPosition(out,track,frame.epoch+seconds);
+  frame.inertialAt(out,out,seconds);
+  return out.add(frame.starVector(planetOffset,seconds));
+}
+const planetOffset=new Vector3();
+
+export function projectOrbits(plan:OrbitPlan,frame:SkyFrame){
+  const centre=frame.x.clone().multiplyScalar(-plan.observer.axis);
+  centre.y-=plan.observer.body.radius;
+  const views=[projection(centre,plan.primary.radius,plan.primary.ringOuter||1.134)];
+  for(const track of plan.moons){
+    views.push(projection(sightline(new Vector3(),frame,track,0),track.body.radius,1.134));
+  }
+  return {plan,frame,views};
 }
 
-// Search only orientations and starting phases. The camera cannot push
-// moons to a new radius or enlarge them to fill a convenient gap.
-export function arrangeOrbits(plan:OrbitPlan,seed:number,depth:number,sun:Vector3,moon:Vector3){
-  const {primary,observer}=plan;
-  const moons=plan.moons.map(t=>({...t}));
-  const random=seededRandom(stableSeed(seed,"sightlines"));
-  const scale=primary.ringOuter||1.134;
-  const floor=Math.asin(scale*primary.radius/(observer.axis-observer.body.radius))+.016;
-  const first=random()<.5?-1:1;
-  let selected:Projection|undefined;
-  // The first few draws favour a navigable bearing near the opening view.
-  // The low-altitude sweep has ample unobscured sky even at conjunction.
-  for(let k=0;k<56;k++){
-    const az=k<8?first*(k%2?-1:1)*(.035+random()*.31):k*2.39996323;
-    const h=floor+(k<8?.013+.08*random()+depth*.031:.08*random());
-    const d=new Vector3(Math.sin(az)*Math.cos(h),Math.sin(h),-Math.cos(az)*Math.cos(h));
-    const f=frameFor(d,observer,0);
-    const ray=f.x.clone().multiplyScalar(-observer.axis);
-    ray.y-=observer.body.radius;
-    const host=projection(ray,primary.radius,scale);
-    if(clear(host,sun,moon)){selected=host;break;}
-  }
-  if(!selected)throw Error("No horizon bearing for primary");
-  let best:Projection[]=[selected];
-  let basis=frameFor(selected.direction,observer,0);
-  let phases:number[]=[];
-  for(let k=0;k<14 && best.length<=moons.length;k++){
-    const frame=frameFor(selected.direction,observer,(random()-.5)*2.36);
-    const visible:Projection[]=[selected];
-    for(let i=0;i<moons.length;i++){
-      const t=moons[i];
-      const anchor=random()*tau;
-      let chosen:Projection|undefined;
-      for(let j=0;j<34;j++){
-        t.phase=(anchor+2.39996323*j)%tau;
-        const ray=sightline(new Vector3(),frame,t,0);
-        const p=projection(ray,t.body.radius,1.134);
-        if(!clear(p,sun,moon)||visible.some(b=>p.direction.dot(b.direction)>=Math.cos(b.extent+p.extent+.045)))continue;
-        // Some systems have a nearby pair, others span the sky.
-        if(i===0 && j<13 && k%2===0 && p.direction.dot(selected.direction)<.84)continue;
-        // Check the next quarter hour too. The Moon and the Sun are
-        // navigation references. Conjunctions between satellites are
-        // allowed once the scene opens, and use true depth ordering.
-        let screened=true;
-        for(let seconds=300;seconds<=900;seconds+=300){
-          const future=sightline(new Vector3(),frame,t,seconds);
-          if(!clear(projection(future,t.body.radius,1.134),sun,moon)){
-            screened=false;
-            break;
-          }
-        }
-        if(!screened)continue;
-        chosen=p;
-        break;
-      }
-      if(!chosen)break;
-      visible.push(chosen);
-    }
-    if(visible.length>best.length){
-      best=visible;basis=frame;phases=moons.map(m=>m.phase);
-    }
-  }
-  // Keep the accepted tracks and the visible roster in lockstep. A
-  // rejected track can be removed without changing any two-body solution.
-  const tracks=moons.slice(0,best.length-1).map((m,i)=>({...m,phase:phases[i]}));
-  return {plan:{...plan,moons:tracks},frame:basis,views:best};
+// Comparison tools that have no geodetic site still need a repeatable
+// observer. Sample uniformly in area, with no bearing or visibility filter.
+export function arrangeOrbits(plan:OrbitPlan,seed:number){
+  const random=seededRandom(stableSeed(seed,"site"));
+  const frame=surfaceFrame(plan,seed,{latitude:Math.asin(2*random()-1)*360/tau,
+    longitude:360*random()-180,day:0,hour:12});
+  return projectOrbits(plan,frame);
 }

@@ -42,14 +42,15 @@ test("satellites sweep equal areas per second, repeat their orbit and remain wit
   }
 });
 
-test("framing preserves each accepted mass and track and clears both navigation lights",()=>{
+test("projection preserves all accepted masses and tracks, even at conjunction",()=>{
   const ray=new THREE.Vector3();
   const roster=new Set<number>();
   for(let id=0;id<1024;id++){
     const p=orbitPlan(id,id/1024);
     const copy=structuredClone(p);
-    const {views,frame,plan}=arrangeOrbits(p,id,id/1024,sky.sun,sky.moon);
+    const {views,frame,plan}=arrangeOrbits(p,id);
     assert.deepEqual(p,copy);
+    assert.deepEqual(plan,copy);
     assert.deepEqual(auditOrbit(plan),[]);
     assert.equal(plan.moons.length+1,views.length);
     roster.add(views.length);
@@ -64,8 +65,10 @@ test("framing preserves each accepted mass and track and clears both navigation 
       assert.ok(Math.abs(sightline(ray,frame,m,0).length()*Math.sin(projected.angularRadius)-m.body.radius)<1e-6);
       assert.ok(ray.normalize().distanceTo(projected.direction)<1e-12);
       for(const t of [0,300,600,900]){
-        sightline(ray,frame,m,t).normalize();
-        assert.ok(ray.y>0 && ray.angleTo(sky.sun)>.42 && ray.angleTo(sky.moon)>.42);
+        sightline(ray,frame,m,t);
+        ray.y+=plan.observer.body.radius;
+        ray.addScaledVector(frame.x,plan.observer.axis);
+        assert.ok(Math.abs(ray.length()/m.axis-1)<=m.eccentricity+1e-9);
       }
     }
   }
@@ -73,11 +76,12 @@ test("framing preserves each accepted mass and track and clears both navigation 
 });
 
 test("the painted future, live stars and returned camera seek the same eclipses without advancing each other",()=>{
-  const system=vistaArchitecture(sky);
+  let system=vistaArchitecture(sky);
+  for(let seed=1;seed<128&&!system.plan.moons.length;seed++)system=vistaArchitecture({...sky,skySeed:seed});
   assert.ok(system.plan.moons.length);
   const clock=canopyClock(), bodies=createVistaSystem(system.worlds,sky.sun,1,clock,false);
   const masks=bodies.map(createVistaOccluder);
-  clock.sampleOrbit=orbitalMotion(system,bodies,masks,sky.sun);
+  clock.sampleOrbit=orbitalMotion(system,bodies,masks);
   const body=bodies[1],uniforms=(body.getObjectByName("mineral-globe") as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>).material.uniforms;
   const initial=body.position.clone();
   const at=2*Math.PI/system.plan.moons[0].rate/5;
@@ -88,8 +92,9 @@ test("the painted future, live stars and returned camera seek the same eclipses 
     clock.value=t;
     const ray=sightline(new THREE.Vector3(),system.frame,system.plan.moons[0],t);
     assert.ok(Math.abs(body.scale.x/250-system.plan.moons[0].body.radius/ray.length())<1e-12);
+    const expectedLight=system.frame.starVector(new THREE.Vector3(),t).sub(ray).normalize();
     assert.ok(ray.normalize().distanceTo(body.position.clone().normalize())<1e-12);
-    assert.ok(uniforms.sunward.value.clone().applyQuaternion(body.quaternion).distanceTo(sky.sun)<1e-10);
+    assert.ok(uniforms.sunward.value.clone().applyQuaternion(body.quaternion).distanceTo(expectedLight)<1e-10);
     assert.ok(uniforms.observer.value.clone().applyQuaternion(body.quaternion).multiplyScalar(-body.scale.x).distanceTo(body.position)<1e-8);
     for(const [i,b] of bodies.entries()){
       assert.deepEqual(masks[i].position,b.position);
@@ -101,7 +106,9 @@ test("the painted future, live stars and returned camera seek the same eclipses 
   const host=system.views[0],other=system.views[1];
   const axis=other.direction.clone().multiplyScalar(other.distance).addScaledVector(host.direction,-host.distance).normalize();
   const target=(bodies[0].getObjectByName("mineral-globe") as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>).material;
-  const seek=orbitalMotion(system,bodies,masks,axis);
+  const stub={...system,frame:{...system.frame,starVector:(out:THREE.Vector3)=>
+    out.copy(axis).multiplyScalar(system.plan.starDistance).addScaledVector(host.direction,host.distance)}};
+  const seek=orbitalMotion(stub,bodies,masks);
   seek(0);
   assert.ok(target.uniforms.eclipseA.value.w>0);
   axis.negate();seek(0);
