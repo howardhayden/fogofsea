@@ -435,3 +435,28 @@ test("every instance receives emphatic independent twinkle and bounded shift pro
   assert.equal(batch.material.uniforms.uTime.value, 0);
   assert.deepEqual(Array.from(batch.mesh.instanceMatrix.array), instanceMatrices);
 });
+
+test("patchy cloud does not extinguish the same open water sightline twice", () => {
+  const sky = plan(0x61ea);
+  for (const clouds of ["clear", "scattered", "broken", "overcast"] as const) {
+    for (const seaState of [1, 3, 5, 7, 9]) {
+      const path = { time: "night", clouds, precipitation: "none", visibility: 12, seaState } as const;
+      const subsurfaceOptics = createSubsurfaceOpticsPlan({
+        ...path, body: "moon", bodyAboveHorizon: true, bodyAltitude: 42, moonIllumination: 0.92,
+      });
+      const view = visibleStarfieldPlan(sky, {
+        ...path, viewLayer: "subsurface", maximumVisible: 100, subsurfaceOptics,
+      });
+      if (!subsurfaceOptics.activeBodyVisible) {
+        assert.equal(view.stars.length, 0);
+        assert.equal(view.nebulae.length, 0);
+        continue;
+      }
+      assert.ok(view.stars.length > 0, clouds + " sea state " + seaState);
+      assert.ok(view.stars.every(star => star.y > 0));
+      if (!subsurfaceOptics.nebulaTransmission) assert.equal(view.nebulae.length, 0);
+      const loss = 0.42 + subsurfaceOptics.transmittance * 0.58;
+      assert.ok(view.stars.every(star => star.brightness >= subsurfaceOptics.starThreshold * loss));
+    }
+  }
+});

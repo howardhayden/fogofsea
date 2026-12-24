@@ -419,11 +419,13 @@ export function visibleStarfieldPlan(plan: StarfieldPlan, input: StarfieldVisibi
   const cloudPenalty = { clear: 0, scattered: 0.035, broken: 0.13, overcast: 0.31 }[input.clouds];
   const weatherPenalty = input.precipitation === "none" ? 0 : 0.16;
   const rangePenalty = Math.max(0, 8 - input.visibility) * 0.018;
-  const waterPenalty = input.viewLayer === "subsurface" ? Math.max(0, input.seaState - 2) * 0.018 : 0;
-  const baseThreshold = timeThreshold + layerThreshold + cloudPenalty + weatherPenalty + rangePenalty + waterPenalty;
+  // The water model already accounts for cloud, range, precipitation
+  // and wave losses. Adding those penalties again can reject every
+  // source even with an open aperture and a clear view of the Moon.
+  const baseThreshold = timeThreshold + layerThreshold;
   const opticalThreshold = Math.min(0.997, input.viewLayer === "subsurface"
     ? Math.max(baseThreshold, input.subsurfaceOptics?.starThreshold ?? 1)
-    : baseThreshold);
+    : baseThreshold + cloudPenalty + weatherPenalty + rangePenalty);
   // Global penalties must never erase twilight completely. These caps admit
   // only the brightest dawn/dusk facets; real cloud shells and fog still
   // occlude them spatially because the star mesh remains depth/fog aware.
