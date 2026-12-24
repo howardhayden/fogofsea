@@ -90,3 +90,29 @@
 .app .game-shell .subject-controls svg { fill:none; stroke:currentColor; stroke-width:1.7 }
 .app .topbar .top-actions { flex:1; justify-content:flex-end }
 .app .topbar .field-guide-button { margin-inline-end:auto }
+.sea-hub .live-cover .match-sheet {
+  position:relative;
+  width:min(100%,425px); max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain;
+  padding:clamp(17px,4.2vw,28px); border-radius:30px; background:linear-gradient(155deg,#2644579c,#081a2abf);
+  color:#fff9eb; box-shadow:0 15px 60px #00122554;
+  -webkit-backdrop-filter:blur(26px) saturate(145%); backdrop-filter:blur(26px) saturate(145%);
+}
+.sea-hub.theme-light .live-cover .match-sheet { background:linear-gradient(145deg,#edf9ffd9,#cde8f5b5) }
+.sea-hub .match-sheet .sheet-title { display:flex; align-items:center; justify-content:space-between }
+.sea-hub .match-sheet h2 { margin:0; font:430 28px/1.15 var(--font-ui); letter-spacing:-.02em }
+.sea-hub .match-sheet h3 { margin:18px 0 0; font-size:17px; text-align:start }
+.sea-hub .match-sheet p { margin:12px 0; font-size:16px; line-height:1.42; text-wrap:pretty }
+.sea-hub .match-sheet:has(.sheet-title) p { text-align:start }
+.sea-hub .match-sheet .sheet-close { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; background:#a0bdd42b }
+.sea-hub .opening .live-cover .match-sheet>button {
+  display:block; margin:12px auto 0; padding:12px 18px; width:100%; min-height:48px; border-radius:17px;
+  background:#ffdaa0; color:#102a37; font-size:17px; text-shadow:none;
+}
+.sea-hub .opening .live-cover .match-sheet>button+button { background:#a0bdd428; color:inherit }
+.sea-hub.theme-dark .opening .trials :is(.trial-bar,.trial-weather,.trial-layers,.trial-readout,.course-strip,.watch-life,.summon) {
+  background-color:rgba(6,31,47,.34);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .sea-hub .live-cover .match-sheet { animation:match-arrive .26s cubic-bezier(.23,.83,.28,1) both }
+  @keyframes match-arrive { from { opacity:0; transform:translateY(9px) scale(.98) } }
+}

@@ -34,7 +34,15 @@ async function openShipPlot(page: Page, renderer: "webgl" | "fallback") {
   await page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true }).click();
   await workspace(page, "VISUALIZATION");
   const plot = page.locator(".battlefield-canvas");
-  await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready");
+  // The existing empty scene can already be ready at −7° / range 22.2.
+  // Wait for the debounced roster and first hull draw before sampling its
+  // camera. A degree of tolerance here would accept the empty scene.
+  await expect(plot.locator(".fallback-ship")).toHaveCount(1, { timeout: 15_000 });
+  await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready", { timeout: 15_000 });
+  if (renderer === "webgl") {
+    await expect(plot).toHaveAttribute("data-formation-units", "1", { timeout: 15_000 });
+    await expect(plot).toHaveAttribute("data-formation-visible", "1", { timeout: 15_000 });
+  }
   await expect(plot.locator(".plot-data-telemetry")).toContainText(`ELEVATION -${shipDepression}°`);
   return plot;
 }
@@ -175,7 +183,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await workspace(page, "FORCE DESIGN");
     await page.getByRole("button", { name: "Add one Air-independent patrol submarine", exact: true }).click();
     await workspace(page, "VISUALIZATION");
-    await expect(plot.locator(".fallback-ship")).toHaveCount(2);
+    await expect(plot.locator(".fallback-ship")).toHaveCount(2, { timeout: 15_000 });
     await expect.poll(async () => (await cameraPose(plot)).range).toBeGreaterThan(0);
     await plot.press("f");
     await expect.poll(async () => (await cameraPose(plot)).depression).toBe(shipDepression);
@@ -252,7 +260,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await workspace(page, "FORCE DESIGN");
     await page.getByRole("button", { name: "Add one Multi-role frigate", exact: true }).click();
     await workspace(page, "VISUALIZATION");
-    await expect(plot.locator(".fallback-ship")).toHaveCount(2);
+    await expect(plot.locator(".fallback-ship")).toHaveCount(2, { timeout: 15_000 });
     const layers = plot.getByRole("group", { name: "Tactical plot view" });
     await expect(layers).toBeHidden();
     await selectPlotLayer(page, "sky");
