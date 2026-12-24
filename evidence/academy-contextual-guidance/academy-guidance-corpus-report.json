@@ -1,6 +1,6 @@
 {
   "format": "fog-of-sea-academy-guidance-corpus-v2",
-  "payloadSha256": "7d457f537afd5bd1abe07e9d599cd8838ca999acc2a2a91f2b84e4b3f7c2b5f3",
+  "payloadSha256": "2a230159a8a3e367e4ebdbca2470cf0792a76d2094f28b91663caa56654e5363",
   "payload": {
     "capturedOn": "2026-09-22",
     "baselineRevision": "795ea751b2615f26bd2d3eff2a826fbe079a062a",
@@ -184,8 +184,8 @@
       "profileDigest": "d28c72daeda482e6fce5f976894181751391ecd819e84c026ea1d4ce9879a468",
       "profileFileSha256": "d5145998c2a43f6c1da5e718226dbce38cb81ee2eb3e58feb1fdb07cbf384c11",
       "ownerPackageDigest": "68c04a2870951fc7a1e08c17d949b7f60db3010f0c683b4b0534dd3ea325828b",
-      "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
-      "implementationAuthorityDigest": "648e1a00a3092bb1b5f42ec5901b556e70e3eaad1acbd9958c6e7f0f85d79919",
+      "snapshotId": "lattice-copy-58219f19703612e1addf6682",
+      "implementationAuthorityDigest": "664e9c6d29322b71fbb363296d9c7ba758180dc036208bd7e5a388fd049b63ca",
       "copyDigest": "b0f1f86c0d4c19c48ceeafc7f18e805987c7b311cdcda0519268522954d7149c",
       "realizationDigest": "3f0cf9b2cca3f317d279ebac4a4e18799399efe112093a74aa85ef5e774b14cc",
       "requestCount": 24,

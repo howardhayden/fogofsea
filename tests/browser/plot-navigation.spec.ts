@@ -3,6 +3,10 @@ import { openPlotData, selectPlotLayer } from "./helpers/plot";
 
 test.use({ hasTouch: true });
 
+// The closer deck framing places the camera at 82° from vertical. The
+// readout measures the sightline from the horizon, downward for a ship.
+const shipDepression = 8;
+
 async function workspace(page: Page, view: string) {
   if ((page.viewportSize()?.width ?? 1000) > 760) return;
   await page.locator(".mobile-disclosure summary").click();
@@ -30,8 +34,16 @@ async function openShipPlot(page: Page, renderer: "webgl" | "fallback") {
   await page.getByRole("button", { name: "Add one Fleet aviation ship", exact: true }).click();
   await workspace(page, "VISUALIZATION");
   const plot = page.locator(".battlefield-canvas");
-  await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready");
-  await expect(plot.locator(".plot-data-telemetry")).toContainText("ELEVATION -19°");
+  // The existing empty scene can already be ready at −7° / range 22.2.
+  // Wait for the debounced roster and first hull draw before sampling its
+  // camera. A degree of tolerance here would accept the empty scene.
+  await expect(plot.locator(".fallback-ship")).toHaveCount(1, { timeout: 15_000 });
+  await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready", { timeout: 15_000 });
+  if (renderer === "webgl") {
+    await expect(plot).toHaveAttribute("data-formation-units", "1", { timeout: 15_000 });
+    await expect(plot).toHaveAttribute("data-formation-visible", "1", { timeout: 15_000 });
+  }
+  await expect(plot.locator(".plot-data-telemetry")).toContainText(`ELEVATION -${shipDepression}°`);
   return plot;
 }
 
@@ -171,10 +183,10 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await workspace(page, "FORCE DESIGN");
     await page.getByRole("button", { name: "Add one Air-independent patrol submarine", exact: true }).click();
     await workspace(page, "VISUALIZATION");
-    await expect(plot.locator(".fallback-ship")).toHaveCount(2);
+    await expect(plot.locator(".fallback-ship")).toHaveCount(2, { timeout: 15_000 });
     await expect.poll(async () => (await cameraPose(plot)).range).toBeGreaterThan(0);
     await plot.press("f");
-    await expect.poll(async () => (await cameraPose(plot)).depression).toBe(19);
+    await expect.poll(async () => (await cameraPose(plot)).depression).toBe(shipDepression);
     const start = await cameraPose(plot);
     const point = await clearScenePoint(plot);
     const cdp = await page.context().newCDPSession(page);
@@ -248,7 +260,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await workspace(page, "FORCE DESIGN");
     await page.getByRole("button", { name: "Add one Multi-role frigate", exact: true }).click();
     await workspace(page, "VISUALIZATION");
-    await expect(plot.locator(".fallback-ship")).toHaveCount(2);
+    await expect(plot.locator(".fallback-ship")).toHaveCount(2, { timeout: 15_000 });
     const layers = plot.getByRole("group", { name: "Tactical plot view" });
     await expect(layers).toBeHidden();
     await selectPlotLayer(page, "sky");
@@ -328,7 +340,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
       await page.clock.runFor(190);
       const intermediate = await readout.textContent();
       const elevation = Number(intermediate?.match(/ELEVATION ([+-]?\d+)/)?.[1]);
-      expect(elevation).toBeGreaterThan(-19);
+      expect(elevation).toBeGreaterThan(-shipDepression);
       expect(elevation).toBeLessThan(15);
       await plot.press("ArrowLeft");
       const stopped = await readout.textContent();
@@ -337,3 +349,41 @@ for (const renderer of ["webgl", "fallback"] as const) {
     }
   });
 }
+test("a retained canvas skips hidden hull projections and restores control through context loss", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "The same renderer handles compact views.");
+  test.setTimeout(120_000);
+  const plot = await openShipPlot(page, "webgl");
+  const fallback = plot.locator(".fallback-scene > .fallback-layers");
+  const hull = fallback.locator(".fallback-ship");
+  const canvas = plot.locator(":scope > canvas");
+  await expect(fallback).toHaveCSS("display", "none");
+  const initial = await hull.elementHandle();
+  const pose = await hull.getAttribute("style");
+  await selectPlotLayer(page, "stars");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "stars", {timeout: 15_000});
+  await selectPlotLayer(page, "surface");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "surface", {timeout: 15_000});
+  await expect(hull).toHaveCount(1);
+  expect(await hull.evaluate((el, before) => el === before, initial)).toBe(true);
+  expect(await hull.getAttribute("style")).toBe(pose);
+
+  const extension = await canvas.evaluateHandle(el => {
+    const context = (el as HTMLCanvasElement).getContext("webgl2");
+    const extension = context?.getExtension("WEBGL_lose_context");
+    if (!extension) throw new Error("Missing WEBGL_lose_context");
+    extension.loseContext();
+    return extension;
+  });
+  await expect(plot).toHaveAttribute("data-webgl", "unavailable");
+  await expect(hull).toBeVisible();
+  const position = await hull.getAttribute("style");
+  await plot.press("ArrowRight");
+  await expect.poll(() => hull.getAttribute("style")).not.toBe(position);
+  await extension.evaluate(ext => ext.restoreContext());
+  await expect(plot).toHaveAttribute("data-webgl", "ready", {timeout: 30_000});
+  await expect(fallback).toHaveCSS("display", "none");
+  await expect(canvas).toHaveCount(1);
+  await expect(plot).toHaveAttribute("data-formation-visible", "1");
+  await extension.dispose();
+  await initial.dispose();
+});

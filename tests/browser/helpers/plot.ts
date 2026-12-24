@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 export async function openPlotMenu(page: Page) {
-  await expect(page.locator(".battlefield-canvas")).toBeVisible();
+  // Match the lazy plot startup window used by the main session helpers.
+  await expect(page.locator(".battlefield-canvas")).toBeVisible({timeout: 15_000});
   // Pixel captures temporarily hide the HUD. Use the responsive layout to
   // identify its opener, then wait for that control to be usable again.
   if (!await page.evaluate(() => window.matchMedia("(max-width: 760px)").matches)) return;

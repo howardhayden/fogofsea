@@ -1,3 +1,4 @@
+import { COMPONENT_KEYS, COMPONENT_LABELS, MIXTURE_GROUPS, resolveCompiledDecision } from "./decisionEngine";
 import type { Climate, Difficulty, Season } from "./gameModel";
 import { isBoundedCleanText, isSafeIdentifier } from "./inputSecurity";
 import { jsonSemanticEqual } from "./jsonSemantic";
@@ -480,19 +481,6 @@ function estimateLegacyResolutionMatrix(matrix: ActivatedScenarioMatrix, input: 
   };
 }
 
-const COMPONENT_KEYS: readonly MatrixComponentKey[] = ["contact", "task", "environment", "coordination", "sustainment"];
-const COMPONENT_LABELS: Readonly<Record<MatrixComponentKey, string>> = {
-  contact: "Contact and classification",
-  task: "Task and objective fit",
-  environment: "Environmental execution",
-  coordination: "Coordination contest",
-  sustainment: "Sustainment and recovery",
-};
-const MIXTURE_GROUPS = [
-  { key: "execution", label: "Execution conditions", componentKeys: ["contact", "task", "environment"] },
-  { key: "support", label: "Coordination and endurance", componentKeys: ["coordination", "sustainment"] },
-] as const;
-
 function outcomeRow(chance: number): StochasticOutcomeRow {
   const success = chance / 100;
   const partial = Math.min(12, 100 - chance) / 100;
@@ -572,6 +560,11 @@ export function estimateResolutionMatrix(matrix: ActivatedScenarioMatrix, input:
   if (matrix.version === 1) return estimateLegacyResolutionMatrix(matrix, input);
   if (!isResolutionMatrixInput(input)) throw new RangeError("Invalid stochastic matrix inputs.");
   const forceScalePressure = { tiny: -6, small: -3, medium: 0, large: 4, massive: 8 }[matrix.forceScale];
+  const resolved = resolveCompiledDecision(matrix, input, forceScalePressure);
+  if (resolved) return resolved;
+
+  // Preserve play in browsers that block Wasm. The independent mixture
+  // implementation also checks saved reports in isResolutionMatrix().
   const bases: Record<MatrixComponentKey, number> = {
     contact: input.contactQuality,
     task: input.taskFit - forceScalePressure,

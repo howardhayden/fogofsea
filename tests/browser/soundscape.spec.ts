@@ -156,10 +156,16 @@ test("a direct sound toggle resumes Web Audio and schedules audible procedural v
 
 test("scheduled ambiance produces a non-silent rendered signal at the application master", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "One real rendered-output assertion is sufficient");
+  test.setTimeout(60_000);
   await installRenderedAudioProbe(page);
 
   await page.goto("/");
   await page.getByRole("button", { name: "PLAY WITHOUT BROWSER SAVING" }).click();
+  // Do not spend the sampling window compiling the first software WebGL
+  // scene. Wait for the still plot before starting the application master.
+  const plot = page.locator(".battlefield-canvas");
+  await expect(plot).toHaveAttribute("data-rendered-layer", "surface", { timeout: 30_000 });
+  await expect(plot).toHaveAttribute("data-render-scheduling", "event-driven");
   await page.locator(".sound-toggle").click();
 
   await expect.poll(async () => (await sampleRenderedAudio(page)).oscillatorStarts, {
@@ -168,12 +174,12 @@ test("scheduled ambiance produces a non-silent rendered signal at the applicatio
   await expect.poll(async () => (await sampleRenderedAudio(page)).rms, {
     intervals: [40, 60, 100, 160, 240],
     message: "scheduled sources must render a materially audible signal, not merely call start()",
-    timeout: 4_000,
+    timeout: 12_000,
   }).toBeGreaterThan(0.0015);
   await expect.poll(async () => (await sampleRenderedAudio(page)).peak, {
     intervals: [40, 60, 100, 160, 240],
     message: "scheduled sources must render a materially audible peak",
-    timeout: 4_000,
+    timeout: 12_000,
   }).toBeGreaterThan(0.003);
 
   const rendered = await sampleRenderedAudio(page);

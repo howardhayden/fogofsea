@@ -1,5 +1,10 @@
 import type { KeyboardEventHandler, RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Icon, type ThemeControl } from "./SeaInstruments";
 import type { Difficulty } from "./gameModel";
+
+const SeaTrials = lazy(() => import("./SeaTrials"));
+const SeaChallenge = lazy(() => import("./SeaChallenge"));
 
 type BrowserSaveSummary = {
   id: string;
@@ -10,12 +15,12 @@ type BrowserSaveSummary = {
 };
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; detail: string }> = [
-  { id: "guided", label: "Guided", detail: "A repeatable first scenario, next-action checklist, gentler pressure, and reversible turns." },
-  { id: "standard", label: "Standard", detail: "Full planning standards, ordinary pressure, and possible disclosed disruption or secondary objectives." },
-  { id: "challenge", label: "Challenge", detail: "Adverse-weighted matrices can combine cooperating opponents, severe disruption, command constraints, and emerging objectives." },
+  { id: "guided", label: "Guided", detail: "Learn the ropes with a checklist, gentler pressure and reversible turns." },
+  { id: "standard", label: "Standard", detail: "Plan a full operation with changing conditions and secondary objectives." },
+  { id: "challenge", label: "Challenge", detail: "Face cooperating opponents, severe disruption and tighter command limits." },
 ];
 
-type PrivacyGateProps = {
+type PrivacyGateProps = ThemeControl & {
   hydrated: boolean;
   difficulty: Difficulty;
   onDifficultyChange: (difficulty: Difficulty) => void;
@@ -33,6 +38,8 @@ type PrivacyGateProps = {
 };
 
 export default function PrivacyGate({
+  theme,
+  onThemeChange,
   hydrated,
   difficulty,
   onDifficultyChange,
@@ -48,52 +55,93 @@ export default function PrivacyGate({
   onLoad,
   onKeyDown,
 }: PrivacyGateProps) {
+  const [mode, setMode] = useState<"trials" | "match" | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    // All three entries use the same renderer. Fetch and parse its local
+    // code after the title paints without allocating a canvas or game state.
+    if ((navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData) return;
+    const prepare = () => { void import("./Battlefield").catch(() => {}); };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(prepare, { timeout: 800 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(prepare, 200);
+    return () => clearTimeout(id);
+  }, []);
+  function back() {
+    setMode(null);
+    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
+  }
+  function explore(button: HTMLButtonElement, next: "trials" | "match") {
+    opener.current = button;
+    setMode(next);
+  }
   return (
-    <div className="modal-backdrop privacy-backdrop" role="presentation">
-      <section className="privacy-gate" role="dialog" aria-modal="true" aria-labelledby="privacy-title" aria-describedby="privacy-description" tabIndex={-1} onKeyDown={onKeyDown}>
-        <div className="privacy-heading"><span>PRIVACY BEFORE PLAY</span><h2 id="privacy-title">HOW SHOULD THIS GAME REMEMBER YOU?</h2></div>
-        <p id="privacy-description">Choose before beginning. There is no account, gameplay telemetry, advertising, or server save. A restrictive security policy blocks third-party scripts, frames, images, fonts, and network connections. A hosting provider may still receive ordinary request metadata while serving the page; the app sends it no game decisions or saved data.</p>
-        <fieldset className="difficulty-picker">
-          <legend>CHOOSE A PLAY MODE</legend>
-          {DIFFICULTIES.map((mode) => (
-            <label key={mode.id} className={difficulty === mode.id ? "selected" : ""}>
-              <input type="radio" name="difficulty" value={mode.id} checked={difficulty === mode.id} onChange={() => onDifficultyChange(mode.id)} />
-              <span><strong>{mode.label}</strong><small>{mode.detail}</small></span>
+    <div className="opening" role="presentation">
+      {mode && <Suspense fallback={<div className="plot-wait" role="status">Preparing the fleet…</div>}>
+        {mode === "trials"
+          ? <SeaTrials theme={theme} onThemeChange={onThemeChange} onClose={back} />
+          : <SeaChallenge theme={theme} onBack={back} />}
+      </Suspense>}
+      <section className="harbour" inert={!!mode} hidden={!!mode} role="dialog" aria-modal="true"
+        aria-label="HOW SHOULD THIS GAME REMEMBER YOU?" aria-describedby="privacy-description" tabIndex={-1} onKeyDown={onKeyDown}>
+        <div className="harbour-menu">
+          <div className="title-mark">
+            <div className="title-series">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="23" strokeWidth="1.5" fill="none" stroke="currentColor"/>
+                <circle cx="32" cy="32" r="19" strokeWidth="2" strokeDasharray="1 4" fill="none" stroke="currentColor"/>
+                <path d="M32 0l5 27 27 5-27 5-5 27-5-27-27-5 27-5Z" fill="currentColor"/>
+                <path d="M32 6v26l-4-4m30 4H32l4-4m-4 30V32l4 4M6 32h26l-4 4" fill="#724524"/>
+              </svg>
+              <span>Maritime strategy lab</span>
+            </div>
+            <h1>FOG <i>OF</i> SEA</h1>
+          </div>
+          <fieldset className="voyage-level">
+            <legend>Campaign difficulty</legend>
+            <div>{DIFFICULTIES.map(option => (
+              <label key={option.id}>
+                <input type="radio" name="difficulty" value={option.id} checked={difficulty === option.id}
+                  onChange={() => onDifficultyChange(option.id)} aria-describedby="difficulty-note"/>
+                <span>{option.label}</span>
+              </label>
+            ))}</div>
+          </fieldset>
+          <p id="difficulty-note">{DIFFICULTIES.find(option => option.id === difficulty)?.detail}</p>
+          <button className="start-voyage" ref={sessionButtonRef} type="button" disabled={!hydrated}
+            aria-label="PLAY WITHOUT BROWSER SAVING" onClick={onBeginSession}>
+            <span>Play without browser saving</span><Icon name="next"/>
+          </button>
+          <div className="explore">
+            <button type="button" onClick={e => explore(e.currentTarget, "trials")}><Icon name="compass"/>Sea trials</button>
+            <button type="button" onClick={e => explore(e.currentTarget, "match")}><Icon name="people"/>Two players</button>
+          </div>
+          {savedSlots.length > 0 && <details open className="harbour-saves">
+            <summary aria-label="SAVED GAMES ON THIS BROWSER">Resume a campaign ({savedSlots.length})</summary>
+            {savedSlots.map(slot => (
+              <button type="button" key={slot.id} onClick={() => onLoad(slot)} aria-label={`Load ${slot.name}: ${slot.operation}, exercise ${slot.exercise}`}>
+                <strong>{slot.name}</strong>
+                <small>{slot.operation} · Exercise {slot.exercise} · {new Date(slot.updatedAt).toLocaleString()}</small>
+              </button>
+            ))}
+          </details>}
+          <div className="local-voyage">
+            <label htmlFor="pregame-save-name">Save a campaign in this browser</label>
+            <div className="save-entry">
+              <input id="pregame-save-name" value={saveName} maxLength={60} autoComplete="off" placeholder="Game name"
+                onChange={event => onSaveNameChange(event.target.value)}/>
+            </div>
+            <label className="include-analysis">
+              <input type="checkbox" checked={saveWrittenAnalysis} onChange={event => onSaveWrittenAnalysisChange(event.target.checked)}/>
+              Include my written analysis as readable text
             </label>
-          ))}
-        </fieldset>
-        <div className="privacy-choices">
-          <div role="group" aria-labelledby="session-only-title">
-            <strong id="session-only-title">SESSION ONLY</strong>
-            <p>Write nothing new to browser storage. You can still download and import portable TXT saves.</p>
-            <button ref={sessionButtonRef} type="button" disabled={!hydrated} onClick={onBeginSession}>PLAY WITHOUT BROWSER SAVING</button>
+            <button type="button" aria-label="ENABLE SAVING &amp; BEGIN" disabled={!hydrated || !saveName.trim()} onClick={onBeginSaved}>Save &amp; begin</button>
           </div>
-          <div role="group" aria-labelledby="browser-save-title">
-            <strong id="browser-save-title">SAVE IN THIS BROWSER</strong>
-            <p>Create a named, device-local game. By default, the resumable game state is saved but your free-form writing is not.</p>
-            <label htmlFor="pregame-save-name">GAME NAME</label>
-            <input id="pregame-save-name" value={saveName} maxLength={60} autoComplete="off" onChange={(event) => onSaveNameChange(event.target.value)} />
-            <label className="privacy-analysis-choice">
-              <input type="checkbox" checked={saveWrittenAnalysis} onChange={(event) => onSaveWrittenAnalysisChange(event.target.checked)} />
-              <span><strong>Include my written analysis</strong><small>Stores rationale, assumptions, synthesis, and termination notes as readable text in this browser profile.</small></span>
-            </label>
-            <button type="button" disabled={!hydrated || !saveName.trim()} onClick={onBeginSaved}>ENABLE SAVING &amp; BEGIN</button>
-          </div>
+          <p id="privacy-description" aria-label="PRIVACY BEFORE PLAY">Only saved campaigns write game data to this browser. No account, telemetry or server saves. You can also export a campaign as TXT.</p>
+          {status && status !== "Choose a privacy mode before play." && <p className="privacy-status" role="status">{status}</p>}
         </div>
-        <div className="saved-game-picker">
-          <div><h3>SAVED GAMES ON THIS BROWSER</h3><span>{savedSlots.length}</span></div>
-          <div className="saved-game-scroll" role="list" aria-label="Saved browser games">
-            {savedSlots.length ? savedSlots.map((slot) => (
-              <article key={slot.id} role="listitem">
-                <button type="button" onClick={() => onLoad(slot)} aria-label={`Load ${slot.name}: ${slot.operation}, exercise ${slot.exercise}`}>
-                  <span><strong>{slot.name}</strong><small>{slot.operation} · Exercise {String(slot.exercise).padStart(2, "0")}</small></span>
-                  <time dateTime={slot.updatedAt}>{new Date(slot.updatedAt).toLocaleString()}</time>
-                </button>
-              </article>
-            )) : <p>No browser-saved games yet.</p>}
-          </div>
-        </div>
-        <p className="privacy-status" role="status" aria-live="polite">{status}</p>
       </section>
     </div>
   );

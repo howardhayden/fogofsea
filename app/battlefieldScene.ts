@@ -1,10 +1,13 @@
+import { nightSkyExposure, nightSkyPaintStrength, paintNightCanopy, plates, selectPainting, type SkyPainting, type SkyRenderer } from "./nightSkyPaint";
 import * as THREE from "three";
-import { addSurfaceWaterPaint } from "./oceanPaint";
-import { addUnderwaterRipples, colorIceFaces, createAirframe, createRotor, createSternWake, createWhitecapGeometry, createSubmersibleHull, createSurfaceHull, updateOceanSurface } from "./maritimeArt";
+import { addSurfaceWaterPaint, type WaterLight } from "./oceanPaint";
+import { addOceanDepths, stageOceanDepths } from "./oceanDepths";
+import { finishStage } from "./finishStage";
+import { sculptWildlifeFloe } from "./wildlifeFloe";
+import { addUnderwaterRipples, createAirframe, createRotor, createSternWake, createWhitecapGeometry, createSubmersibleHull, createSurfaceHull, updateOceanSurface } from "./maritimeArt";
 import {
   seededRandom,
   stableSeed,
-  type CelestialProminence,
   type SubsurfaceLifeProfile,
   type ViewLayer,
 } from "./viewModel";
@@ -31,9 +34,14 @@ import { wildlifeForView, type VisibleWildlife, type WildlifePlan, type Wildlife
 import { createSeaLife } from "./seaLifeBehavior";
 import { createWildlifeAvatar } from "./wildlifeAvatar";
 import { cloudVaporTexture } from "./cloudVapor";
-import { addSkyTexture, skyCanopyColors, twilightWarmth, daylightCanopyColor } from "./skyAtmosphere";
+import { createWindLayer, createHorizonMist } from "./distantWeather";
+import { createPackIce } from "./polarIce";
+import { SKY_CANOPY_COLORS, addSkyTexture, skyCanopyColors, twilightWarmth, daylightCanopyColor } from "./skyAtmosphere";
 import type { ScenePaintTextures } from "./scenePaintTextures";
-import { nightSkyExposure, nightSkyPaintStrength, paintNightCanopy } from "./nightSkyPaint";
+import {acquireVista,bindVista} from "./vistaLight";
+import {createComet,createCometMask,createCometMotion} from "./vistaComet";
+import {orbitalMotion} from "./orbitalMotion";
+import {createVistaSystem,createVistaOccluder} from "./vistaBody";
 import { STAR_ATMOSPHERE_DEFAULTS } from "./starAtmosphere";
 import { createFormationPlan, type FormationUnit } from "./formation";
 
@@ -66,40 +74,42 @@ export function viewLayerSupportsFallingPrecipitation(viewLayer: ViewLayer) {
   return viewLayer !== "subsurface" && viewLayer !== "stars";
 }
 
-function createShip(type: string, color: number, time: BattlefieldTime) {
+function createShip(type: string, color: number, time: BattlefieldTime, scene: THREE.Scene) {
   const group = new THREE.Group();
   const submarine = SUBMARINE_TYPES.includes(type);
   const aviation = AVIATION_SHIPS.includes(type);
   const scale = aviation ? 1.6 : submarine ? 0.75 : 1;
   if (submarine) {
-    group.add(createSubmersibleHull(type === "long-endurance-submarine", time === "night"));
+    group.add(createSubmersibleHull(type === "long-endurance-submarine", time === "night", scene));
   } else {
     const support = type === "undersea-systems-tender" || type === "autonomous-mine-support-ship";
-    group.add(createSurfaceHull(aviation, support, color, time === "night"));
+    group.add(createSurfaceHull(aviation, support, color, time === "night", type, scene));
     const wake = createSternWake(scale, time === "night");
     group.add(wake);
     group.userData.wake = wake;
+    // Surface hulls use the wake itself as their waterline marker.
+    return group;
   }
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.78 * scale, 0.803 * scale, 48),
     new THREE.MeshBasicMaterial({ color: time === "night" ? 0x84a9b5 : 0xa9c9c1, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = submarine ? -0.24 : 0.05;
+  ring.position.y = -0.24;
   group.add(ring);
   group.userData.ring = ring;
   return group;
 }
 
-function createAircraft(type: string, color: number, time: BattlefieldTime) {
+function createAircraft(type: string, color: number, time: BattlefieldTime, scene: THREE.Scene) {
   const group = new THREE.Group();
   const rotorcraft = ROTORCRAFT.includes(type);
   const scale = type.includes("uncrewed") ? 0.78 : 1;
-  const airframe = createAirframe(type, rotorcraft, color, time === "night");
+  const airframe = createAirframe(type, rotorcraft, color, time === "night", scene);
   airframe.scale.setScalar(scale);
   group.add(airframe);
   if (rotorcraft) {
-    const rotor = createRotor();
+    const rotor = createRotor(scene);
     rotor.scale.setScalar(scale);
     rotor.position.set(0.03 * scale, 0.32 * scale, 0);
     group.add(rotor);
@@ -134,7 +144,6 @@ export function createWildlifeIceSupports(
   }
   const supports = new Map<string, WildlifeSupport>();
   if (groups.size === 0) return supports;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, flatShading: true });
   let index = 0;
   for (const [groupId, group] of groups) {
     const safeRadius = group[0].kind === "penguin" ? Math.max(2.6, Math.sqrt(group.length) * 0.7) : Math.max(2.1, Math.sqrt(group.length) * 0.8);
@@ -142,12 +151,12 @@ export function createWildlifeIceSupports(
     const angle = 0.2 * Math.PI + index / groups.size * Math.PI * 2;
     const support: WildlifeSupport = {
       id: `wildlife-floe-${groupId}`,
-      x: Math.cos(angle) * 10,
-      z: Math.sin(angle) * 10,
+      x: Math.cos(angle) * 18,
+      z: Math.sin(angle) * 18,
       topY: 0.16,
       radius: safeRadius,
     };
-    const floe = new THREE.Mesh(colorIceFaces(new THREE.CylinderGeometry(topRadius, topRadius * 1.04, 0.24, 8), theme === "dark"), material);
+    const floe = sculptWildlifeFloe(topRadius, stableSeed(group[0].groupSeed, groupId, theme), scene);
     floe.name = support.id;
     floe.position.set(support.x, support.topY - 0.12, support.z);
     floe.rotation.y = index * 0.37;
@@ -166,6 +175,7 @@ export function createWildlifeIndividual(plan: VisibleWildlife, theme: Battlefie
 
 function createUnknownContact(contact: UnknownContact, theme: BattlefieldTheme) {
   const group = new THREE.Group();
+  group.name = "disclosed-contact";
   const color = theme === "dark" ? 0xf0a1aa : 0xa94f5b;
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
   if (contact.domain === "air") {
@@ -200,155 +210,7 @@ function createUnknownContact(contact: UnknownContact, theme: BattlefieldTheme) 
   return group;
 }
 
-function moonMaterial(
-  illuminationDirection: THREE.Vector3,
-  theme: BattlefieldTheme,
-  alwaysOnTop: boolean,
-  haloOpacity = 0,
-) {
-  const halo = haloOpacity > 0;
-  return new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uSunDirection: { value: illuminationDirection.clone().normalize() },
-      uLightColor: { value: new THREE.Color(theme === "dark" ? 0xe7eef0 : 0xf5f1dc) },
-      uOpacity: { value: halo ? haloOpacity : 1 },
-      uHalo: { value: halo ? 1 : 0 },
-    }]),
-    name: halo ? "moon-illuminated-halo-material" : "moon-illuminated-facets-material",
-    transparent: halo,
-    depthTest: !alwaysOnTop,
-    depthWrite: !halo && !alwaysOnTop,
-    side: THREE.FrontSide,
-    blending: halo ? THREE.AdditiveBlending : THREE.NormalBlending,
-    fog: true,
-    vertexShader: `
-      #include <fog_pars_vertex>
-      varying vec3 vWorldNormal;
-      varying vec3 vWorldPosition;
-      void main() {
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-        vWorldPosition = worldPosition.xyz;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      #include <fog_pars_fragment>
-      uniform vec3 uSunDirection;
-      uniform vec3 uLightColor;
-      uniform float uOpacity;
-      uniform float uHalo;
-      varying vec3 vWorldNormal;
-      varying vec3 vWorldPosition;
-      void main() {
-        float lightFacing = dot(normalize(vWorldNormal), normalize(uSunDirection));
-        // The unilluminated lunar surface is absent, never painted as a dark
-        // disk. Non-indexed face normals keep the terminator crystalline.
-        if (lightFacing <= 0.0) discard;
-        float facetLight = 0.76 + 0.24 * sqrt(lightFacing);
-        float alpha = uOpacity;
-        if (uHalo > 0.5) {
-          vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
-          float rim = 1.0 - max(0.0, dot(normalize(vWorldNormal), viewDirection));
-          float outerAura = smoothstep(0.16, 0.82, rim);
-          float terminatorAura = (1.0 - smoothstep(0.0, 0.18, lightFacing)) * 0.34;
-          alpha *= max(outerAura, terminatorAura);
-          if (alpha < 0.004) discard;
-        }
-        gl_FragColor = vec4(uLightColor * facetLight, alpha);
-        #include <fog_fragment>
-      }
-    `,
-  });
-}
-
-function lowPolyBodyGeometry(radius: number) {
-  const source = new THREE.IcosahedronGeometry(radius, 1);
-  const geometry = source.index ? source.toNonIndexed() : source;
-  if (geometry !== source) source.dispose();
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function createCelestialHalo(color: number, prominence: CelestialProminence, alwaysOnTop: boolean) {
-  const halo = new THREE.Mesh(
-    lowPolyBodyGeometry(prominence.haloRadius),
-    new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: prominence.haloOpacity,
-      depthTest: !alwaysOnTop,
-      depthWrite: false,
-      side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-    }),
-  );
-  halo.renderOrder = alwaysOnTop ? 19 : -18;
-  return halo;
-}
-
-export function createLowPolySun(time: BattlefieldTime, prominence: CelestialProminence, alwaysOnTop: boolean) {
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    lowPolyBodyGeometry(prominence.bodyRadius),
-    new THREE.MeshStandardMaterial({
-      color: time === "day" ? 0xffefb8 : 0xffbf9d,
-      emissive: time === "day" ? 0xffd979 : 0xff9e80,
-      emissiveIntensity: 1.65,
-      flatShading: true,
-      roughness: 0.82,
-      depthTest: !alwaysOnTop,
-      depthWrite: !alwaysOnTop,
-      fog: false,
-    }),
-  );
-  body.renderOrder = alwaysOnTop ? 20 : 0;
-  group.add(createCelestialHalo(time === "day" ? 0xffe3a8 : 0xffadba, prominence, alwaysOnTop), body);
-  return group;
-}
-
-export function createLowPolyMoon(
-  cameraToMoonDirection: THREE.Vector3,
-  sunDirection: THREE.Vector3,
-  theme: BattlefieldTheme,
-  prominence: CelestialProminence,
-  alwaysOnTop: boolean,
-) {
-  const group = new THREE.Group();
-  group.name = "moon-illuminated-phase";
-  group.userData.phaseRendering = "illuminated-facets-only";
-  // Geometry is centered near the observer, so the astronomical geocentric sun
-  // direction cannot be used directly as a world-space surface-light vector.
-  // Derive the local direction from the moon's sightline and phase separation:
-  // full moon faces the observer; new moon faces away. This prevents the old
-  // sign error from leaving only an apparent dark silhouette in WebGL.
-  const moonSightline = cameraToMoonDirection.clone().normalize();
-  const projectedSun = sunDirection.clone().normalize();
-  const illuminatedTowardObserver = -Math.max(-1, Math.min(1, moonSightline.dot(projectedSun)));
-  const tangent = projectedSun.addScaledVector(moonSightline, -moonSightline.dot(projectedSun));
-  if (tangent.lengthSq() > 1e-8) tangent.normalize();
-  const tangentStrength = Math.sqrt(Math.max(0, 1 - illuminatedTowardObserver * illuminatedTowardObserver));
-  const illuminationDirection = tangent.multiplyScalar(tangentStrength)
-    .addScaledVector(moonSightline, -illuminatedTowardObserver)
-    .normalize();
-  group.userData.illuminationDirection = illuminationDirection.clone();
-  group.userData.illuminatedTowardObserver = illuminatedTowardObserver;
-  const body = new THREE.Mesh(lowPolyBodyGeometry(prominence.bodyRadius), moonMaterial(illuminationDirection, theme, alwaysOnTop));
-  body.name = "moon-illuminated-facets";
-  body.renderOrder = alwaysOnTop ? 20 : 0;
-  const halo = new THREE.Mesh(
-    lowPolyBodyGeometry(prominence.haloRadius),
-    moonMaterial(illuminationDirection, theme, alwaysOnTop, prominence.haloOpacity),
-  );
-  halo.name = "moon-illuminated-halo";
-  // Render the aura before cloud/fog volumes so weather still interrupts it.
-  halo.renderOrder = alwaysOnTop ? 19 : -18;
-  group.add(halo, body);
-  return group;
-}
+export { createLowPolySun, createLowPolyMoon } from "./skyDiscs";
 
 /** Broken, faceted surface glint. The object name and accessibility copy in
  * Battlefield explicitly identify this as a reflection rather than a body. */
@@ -399,24 +261,11 @@ export function createCelestialWaterReflection(
   return group;
 }
 
-export const SKY_CANOPY_COLORS = {
-  light: {
-    dawn: [0x71819b, 0xc09faa, 0xf0c7a9],
-    day: [0x6497bd, 0x9ec8d9, 0xe8e4cd],
-    dusk: [0x676686, 0xb28a9e, 0xe5b59f],
-    night: [0x444d73, 0x626f92, 0x7d919c],
-  },
-  dark: {
-    dawn: [0x34304f, 0x765e73, 0xaa756f],
-    day: [0x436e90, 0x85adbe, 0xc6d3ce],
-    dusk: [0x292746, 0x604d6c, 0x9b6975],
-    night: [0x222743, 0x373d63, 0x4d6570],
-  },
-} satisfies Record<BattlefieldTheme, Record<BattlefieldTime, readonly [number, number, number]>>;
+export { SKY_CANOPY_COLORS };
 
 export function createSkyCanopy(theme: BattlefieldTheme, time: BattlefieldTime, horizonDensity = 0.056,
   solarDirection = new THREE.Vector3(-.58, .74, .34).normalize()) {
-  const indexed = new THREE.IcosahedronGeometry(330, time === "night" ? 3 : 10);
+  const indexed = new THREE.IcosahedronGeometry(330, time === "night" ? 3 : 20);
   const geometry = indexed.index ? indexed.toNonIndexed() : indexed;
   if (geometry !== indexed) indexed.dispose();
   const positions = geometry.getAttribute("position");
@@ -437,10 +286,10 @@ export function createSkyCanopy(theme: BattlefieldTheme, time: BattlefieldTime, 
         daylightColor(color, positions.getX(index) / 330, y, positions.getZ(index) / 330);
         color.multiplyScalar(.997 + .003 * faceShade);
       } else {
-        const height = Math.max(0, Math.min(1, y * .5 + .5));
-        if (height < .5) color.copy(horizon).lerp(middle, height * 2);
-        else color.copy(middle).lerp(top, (height - .5) * 2);
-        color.multiplyScalar(faceShade);
+        // A full chart can look below the horizon. Keep the two halves
+        // continuous and let the lower one pick up reflected sea light.
+        color.copy(middle).lerp(y > 0 ? top : horizon, Math.abs(y));
+        color.multiplyScalar(.9 + .1 * faceShade);
       }
       colors[index * 3] = color.r;
       colors[index * 3 + 1] = color.g;
@@ -490,6 +339,7 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
       uniform vec2 uCloudDrift;
       attribute float aVariation;
       attribute float aDepthScale;
+      varying float vOpacity;
       attribute float aCloudBase;
       attribute float aSourceDrift;
       void main() {
@@ -504,8 +354,10 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
           + fallen * uDrift.y / max(1.0, uFallSpeed);
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = uParticleSize * aDepthScale * (0.68 + aVariation * 0.92)
-          * clamp(36.0 / max(4.0, -mvPosition.z), 0.72, 2.8);
+        gl_PointSize = clamp(uParticleSize * aDepthScale * (.35 + aVariation * .48)
+          * clamp(22.0 / max(4.0, -mvPosition.z), .58, 1.68), 1.25, 24.0);
+        vOpacity = (.61 + .39 * aVariation) * smoothstep(0.0, .65, fallen)
+          * smoothstep(-.05, .35, transformed.y);
         #include <fog_vertex>
       }
     ` : `
@@ -517,6 +369,7 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
       uniform vec2 uDrift;
       uniform vec2 uCloudDrift;
       attribute float aEndpoint;
+      varying float vOpacity, vEnd;
       attribute float aCloudBase;
       attribute float aSourceDrift;
       void main() {
@@ -528,8 +381,12 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
           + fallen * uDrift.x / max(1.0, uFallSpeed);
         transformed.z = mod(position.z + uTime * uCloudDrift.y * aSourceDrift + 52.0, 48.0) - 52.0
           + fallen * uDrift.y / max(1.0, uFallSpeed);
-        transformed += aEndpoint * vec3(uDrift.x * 0.055, -uStreakLength, uDrift.y * 0.055);
-        transformed.y += travelY - position.y;
+        float variation = fract(position.x * 7.1 + position.z * 11.7);
+        vEnd = aEndpoint;
+        vOpacity = (.40 + .57 * variation) * smoothstep(0.0, .75, fallen)
+          * smoothstep(0.0, .6, travelY);
+        transformed += aEndpoint * vec3(uDrift.x * .06, -uStreakLength * (.135 + .25 * variation), uDrift.y * .06);
+        transformed.y = max(0.0, transformed.y + travelY - position.y);
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -540,22 +397,33 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
       #include <fog_pars_fragment>
       uniform vec3 uColor;
       uniform float uOpacity;
+      varying float vOpacity;
       void main() {
         vec2 point = gl_PointCoord * 2.0 - 1.0;
-        float diamond = abs(point.x) + abs(point.y);
-        if (diamond > 1.0) discard;
-        float feather = 1.0 - smoothstep(0.62, 1.0, diamond);
-        gl_FragColor = vec4(uColor, uOpacity * (0.68 + feather * 0.32));
+        float feather = exp(-dot(point, point) * 3.9);
+        gl_FragColor = vec4(uColor, uOpacity * vOpacity * feather);
+        #include <colorspace_fragment>
         #include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uColor, .34);
+          gl_FragColor.a *= 1.0 - .55 * fogFactor;
+        #endif
       }
     ` : `
       #include <common>
       #include <fog_pars_fragment>
       uniform vec3 uColor;
       uniform float uOpacity;
+      varying float vOpacity, vEnd;
       void main() {
-        gl_FragColor = vec4(uColor, uOpacity);
+        float taper = (.32 + .68 * vEnd) * (1.0 - smoothstep(.83, 1.0, vEnd));
+        gl_FragColor = vec4(uColor, uOpacity * vOpacity * taper);
+        #include <colorspace_fragment>
         #include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uColor, .34);
+          gl_FragColor.a *= 1.0 - .55 * fogFactor;
+        #endif
       }
     `,
     transparent: true,
@@ -569,8 +437,8 @@ function precipitationMaterial(plan: AtmospherePlan, snow: boolean) {
 function cloudExtent(mass: CloudMassPlan, regime: CloudRegime) {
   const phase = (mass.shapeSeed % 104729) / 104729 * Math.PI * 2;
   const layered = regime === "stratus" || regime === "nimbostratus";
-  return new THREE.Vector3(1.57 + .26 * Math.cos(phase), layered ? 1.20 :
-    (regime === "cumulonimbus" ? 1.86 : 1.62) + .26 * Math.sin(phase), 1.41);
+  return new THREE.Vector3(1.83 + .38 * Math.cos(phase), layered ? 1.20 :
+    (regime === "cumulonimbus" ? 1.86 : 1.82) + .49 * Math.sin(phase), 1.41);
 }
 
 /** The shell bounds the air through which a sightline can pass. Density
@@ -596,27 +464,40 @@ export function createCloudMassGeometry(mass: CloudMassPlan, regime: CloudRegime
 }
 
 const CLOUD_LIGHT = {
-  day: [0xfdf9e9, 0x849eb6, 0xfff9df],
-  dawn: [0xffe4c1, 0x878aac, 0xffc69c],
-  dusk: [0xffc593, 0x746b91, 0xffa47f],
-  night: [0xb1bfcd, 0x5d7088, 0xbccfdd],
+  day: [0xfffbef, 0x7397b9, 0xfffdf2],
+  dawn: [0xffd6b3, 0x60658d, 0xffefcc],
+  dusk: [0xffb889, 0x625788, 0xffd898],
+  night: [0x687fab, 0x192540, 0x97b7d2],
 } as const;
 
-function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: BattlefieldTheme, time: BattlefieldTime,
-  solarDirection: THREE.Vector3, horizonDensity: number) {
+function cloudLight(regime: CloudRegime, theme: BattlefieldTheme, time: BattlefieldTime, horizonDensity: number) {
   const rain = regime === "nimbostratus" || regime === "cumulonimbus";
   const twilight = time === "dusk" || time === "dawn";
-  const warmth = twilight ? twilightWarmth(time, horizonDensity) : 1;
+  const warmth = twilightWarmth(time, horizonDensity);
+  // Light reflected into the cloud base follows the sky. Sunlit edges
+  // retain more of the direct light, even over a dark cloud bank.
+  const light = theme === "light";
+  const [top, middle] = skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, horizonDensity);
+  const skylight = new THREE.Color(top).lerp(new THREE.Color(middle), .45);
+  const ambient = time === "night" ? (light ? .86 : .39) : (light ? 1.04 : .74);
   const [lit, shade, rim] = CLOUD_LIGHT[time].map((hex, index) => {
     const pigment = new THREE.Color(hex);
-    if (twilight) pigment.lerp(new THREE.Color(CLOUD_LIGHT.day[index]), 1 - warmth);
-    return pigment.multiplyScalar((theme === "dark" ? .91 : 1) * (rain ? .83 : 1));
+    if (twilight) pigment.lerp(new THREE.Color(CLOUD_LIGHT.day[index]).multiplyScalar(.62), 1 - warmth);
+    const exposure = regime === "cumulonimbus" ? .34 : rain ? .57 : 1;
+    pigment.lerp(skylight, index === 1 ? .32 : index === 0 ? .12 : .04);
+    const direct = index === 2 && time !== "night" ? .38 : 0;
+    return pigment.multiplyScalar(THREE.MathUtils.lerp(ambient, 1, direct) * exposure);
   });
+  return { lit, shade, rim };
+}
+
+function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, sun: THREE.Vector3,
+  { lit, shade, rim }: ReturnType<typeof cloudLight>, detail?: THREE.Texture) {
   const extent = cloudExtent(mass, regime);
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uLit: { value: lit }, uShadow: { value: shade }, uRim: { value: rim },
-      uSunDirection: { value: solarDirection }, uExtent: { value: extent },
+      uSunDirection: { value: sun }, uExtent: { value: extent },
       uOpacity: { value: mass.opacity }, uTime: { value: 0 }, uPhase: { value: mass.phase },
       uBreathAmplitude: { value: mass.breathAmplitude }, uBreathSpeed: { value: mass.breathSpeed },
       uMorphAmplitude: { value: mass.morphAmplitude }, uMorphSpeed: { value: mass.morphSpeed },
@@ -629,7 +510,8 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
       uniform float uTime, uPhase, uBreathAmplitude, uBreathSpeed, uMorphAmplitude, uMorphSpeed;
       attribute float aFacetShade;
       attribute vec3 aShellNormal;
-      varying vec3 vVaporPosition, vVaporRay, vSun;
+      varying vec3 vVaporPosition, vVaporRay;
+      varying float vForward;
       varying float vFacet;
       void main() {
         float breath = 1.0 + uBreathAmplitude * sin(uTime * uBreathSpeed + uPhase);
@@ -638,8 +520,9 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         vVaporPosition = position / uExtent;
         vVaporRay = (inverse(modelViewMatrix) * vec4(mvPosition.xyz, 0.0)).xyz / uExtent;
-        vSun = normalize((inverse(modelMatrix) * vec4(uSunDirection, 0.0)).xyz / uExtent);
-        vFacet = .986 + .014 * aFacetShade;
+        vec3 eyeRay = normalize((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition);
+        vForward = pow(max(0.0, dot(eyeRay, uSunDirection)), 4.0);
+        vFacet = .48 + .54 * aFacetShade;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
@@ -648,9 +531,14 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
       #include <common>
       #include <fog_pars_fragment>
       uniform highp sampler3D uVapor;
+      #ifdef WIND_DETAIL
+        uniform sampler2D uSheet;
+        uniform float uPhase;
+      #endif
       uniform vec3 uLit, uShadow, uRim;
       uniform float uOpacity;
-      varying vec3 vVaporPosition, vVaporRay, vSun;
+      varying vec3 vVaporPosition, vVaporRay;
+      varying float vForward;
       varying float vFacet;
       void main() {
         vec3 ray = normalize(vVaporRay);
@@ -659,23 +547,44 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
         float exitDistance = -along + sqrt(max(0.0, along * along + 1.0 - dot(vVaporPosition, vVaporPosition)));
         float stepLength = exitDistance / 12.0;
         vec3 position = vVaporPosition + ray * stepLength * .5;
+        // Small wind curls break up the edge without increasing the
+        // number of 3-D texture samples per ray. Share the high sheet.
+        float shadeDetail = 1.0;
+        float fray = 0.0;
+        #ifdef WIND_DETAIL
+          vec3 center = vVaporPosition - ray * along;
+          vec2 uv = center.xy * vec2(.68, .33) + center.z * vec2(.57, -.23) + uPhase;
+          vec4 curl = texture2D(uSheet, uv);
+          vec4 fine = texture2D(uSheet, uv * 3.18 + curl.rr * .089);
+          vec4 edge = texture2D(uSheet, uv * 9.36 + .12 * fine.rr);
+          position.xy += (curl.ra - .5) * vec2(.075, .149) + (fine.ra - .5) * vec2(.04, .068);
+          fray = (edge.r - .5) * .19 + (fine.r - .5) * .266 + (curl.r - .5) * .21;
+          shadeDetail += (curl.g - .5) * .14 + (fine.g - .5) * .12;
+        #endif
         vec3 light = vec3(0.0);
         float transmission = 1.0;
         for (int i = 0; i < 12; i++) {
           vec4 air = texture(uVapor, position * .5 + .5);
-          vec3 outward = air.gba * 2.0 - 1.0;
-          float sunward = dot(outward, vSun);
-          float exposed = smoothstep(-.36, .49, position.y + sunward * .24);
-          vec3 pigment = mix(uShadow, uLit, .15 + .85 * exposed);
-          pigment = mix(pigment, uRim, smoothstep(.07, .86, sunward) * (1.0 - air.r) * .65);
-          float scatter = 1.0 - exp(-air.r * stepLength * uOpacity * 5.8);
+          vec3 irradiance = air.gba / max(.01, air.r);
+          float sky = smoothstep(-.42, .53, position.y + .25 * (irradiance.b - .5));
+          float exposed = clamp(.008 + .31 * sky + .78 * irradiance.r + .68 * fray, 0.0, 1.0);
+          vec3 pigment = mix(uShadow, uLit, exposed);
+          float rim = irradiance.r * (irradiance.g * .47 + vForward * .46);
+          pigment = mix(pigment, uRim, rim);
+          float density = max(0.0, air.r + fray * .9 * smoothstep(.0,.08,air.r));
+          float scatter = 1.0 - exp(-density * stepLength * uOpacity * 6.8);
           light += transmission * scatter * pigment;
           transmission *= 1.0 - scatter;
+          if (transmission < .008) break;
           position += ray * stepLength;
         }
         float alpha = 1.0 - transmission;
         if (alpha < .008) discard;
-        gl_FragColor = vec4(light / alpha * vFacet, alpha);
+        // Preserve the moving, tessellated shell while integrating
+        // soft light all the way from the underside to its sunward face.
+        vec3 paint = light / alpha;
+        paint = mix(paint,uRim,.094*vForward*(1.-alpha*.68));
+        gl_FragColor = vec4(paint*vFacet*shadeDetail, alpha);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }
@@ -685,10 +594,40 @@ function createCloudMaterial(mass: CloudMassPlan, regime: CloudRegime, theme: Ba
     transparent: true, depthTest: true, depthWrite: false,
     side: THREE.FrontSide, blending: THREE.NormalBlending, fog: true, toneMapped: false,
   });
-  const texture = cloudVaporTexture(mass, regime);
+  const localSun = sun.clone().applyQuaternion(new THREE.Quaternion()
+    .setFromEuler(new THREE.Euler(mass.pitch, mass.yaw, 0)).invert());
+  localSun.divide(extent).divide(new THREE.Vector3(mass.scaleX, mass.scaleY, mass.scaleZ)).normalize();
+  const texture = cloudVaporTexture(mass, regime, localSun);
   material.uniforms.uVapor = { value: texture };
+  if (detail) {
+    material.defines.WIND_DETAIL = 1;
+    material.uniforms.uSheet = { value: detail };
+  }
   material.addEventListener("dispose", () => texture.dispose());
   return material;
+}
+
+/** Fade the perimeter of each moving weather bank instead of revealing
+ * its bounding polygon. Keep the original depth, drift and opacity clock. */
+function featherWeather(material: THREE.MeshBasicMaterial, curtain = false) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = "varying vec3 vShape, vRay;\n" + shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      vShape = ${curtain ? "vec3(uv * 2.0 - 1.0, 0.0)" : "position"};
+      vRay = (inverse(modelViewMatrix) * vec4(mvPosition.xyz, 0.0)).xyz;`,
+    );
+    shader.fragmentShader = "varying vec3 vShape, vRay;\n" + shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      (curtain ? `
+      vec2 fade = 1.0 - smoothstep(vec2(.04, .21), vec2(1.0), abs(vShape.xy));
+      diffuseColor.a *= fade.x * fade.y * (.85 + .15 * sin(vShape.x * 38.0 + vShape.y * 2.0));`
+        : `
+      float thickness = abs(dot(normalize(vShape), normalize(vRay)));
+      diffuseColor.a *= smoothstep(.28, .96, thickness);`) + "\n#include <opaque_fragment>",
+    );
+  };
+  material.customProgramCacheKey = () => curtain ? "weather-veil" : "weather-volume";
 }
 
 function createAtmosphereRuntime(
@@ -702,12 +641,20 @@ function createAtmosphereRuntime(
   const fogBanks: THREE.Mesh[] = [];
   const cloudMasses: THREE.Mesh[] = [];
   const rainCurtains: THREE.Mesh[] = [];
-  if (viewLayer === "subsurface") {
+  if (viewLayer === "subsurface" || viewLayer === "stars") {
     return { fogBanks, cloudLayer: null, cloudMasses, precipitation: null, rainCurtains, stormLight: null };
   }
   const random = seededRandom(stableSeed(plan.seed, "atmosphere-geometry"));
 
-  const fogGeometry = new THREE.IcosahedronGeometry(1, 1);
+  const light = cloudLight(plan.clouds.regime, theme, time, plan.fog.horizonDensity);
+  // Low-angle or nocturnal ambient fill softens the undersides. This
+  // lighting direction never changes the actual ephemeris or sun disk.
+  const sun = solarDirection.clone();
+  sun.y = Math.max(time === "night" ? .48 : .07, sun.y);
+  sun.normalize();
+  const upper = createWindLayer(plan, sun, light.lit, light.shade, light.rim);
+  if (upper) scene.add(upper.mesh);
+  const fogGeometry = new THREE.IcosahedronGeometry(1, 2);
   plan.fog.banks.forEach((bank, index) => {
     const material = new THREE.MeshBasicMaterial({
       color: theme === "dark" ? 0x728693 : 0xd5dedb,
@@ -717,6 +664,7 @@ function createAtmosphereRuntime(
       depthWrite: false,
       fog: true,
     });
+    featherWeather(material);
     const mesh = new THREE.Mesh(fogGeometry, material);
     mesh.name = `drifting-fog-bank-${index + 1}`;
     mesh.position.set(bank.x, bank.y, bank.z);
@@ -739,7 +687,7 @@ function createAtmosphereRuntime(
     plan.clouds.masses.forEach((mass, index) => {
       const mesh = new THREE.Mesh(
         createCloudMassGeometry(mass, plan.clouds.regime),
-        createCloudMaterial(mass, plan.clouds.regime, theme, time, solarDirection, plan.fog.horizonDensity),
+        createCloudMaterial(mass, plan.clouds.regime, sun, light, upper?.sheetMap),
       );
       mesh.name = `${plan.clouds.regime}-cohesive-cloud-${index + 1}`;
       mesh.position.set(mass.x, mass.y, mass.z);
@@ -843,6 +791,7 @@ function createAtmosphereRuntime(
         fog: true,
       }),
     );
+    featherWeather(curtain.material, true);
     curtain.name = `rain-curtain-${index + 1}`;
     curtain.position.set(cell.x, (cell.cloudBaseY - 1) / 2, cell.z);
     curtain.rotation.y = Math.atan2(plan.precipitation.driftX, -plan.precipitation.driftZ || 1);
@@ -869,6 +818,7 @@ function createAtmosphereRuntime(
         fog: true,
       }),
     );
+    featherWeather(stormLight.material as THREE.MeshBasicMaterial);
     stormLight.name = "localized-cloud-interior-storm-light";
     stormLight.position.set(12, 10.5, -18);
     stormLight.scale.set(1.8, 0.72, 1.3);
@@ -876,7 +826,7 @@ function createAtmosphereRuntime(
     scene.add(stormLight);
   }
 
-  return { fogBanks, cloudLayer, cloudMasses, precipitation, rainCurtains, stormLight };
+  return { fogBanks, cloudLayer, cloudMasses, precipitation, rainCurtains, stormLight, upperTime: upper?.time };
 }
 
 function wrappedOffset(value: number, minimum: number, span: number) {
@@ -885,12 +835,15 @@ function wrappedOffset(value: number, minimum: number, span: number) {
 
 export function updateAtmosphere(runtime: AtmosphereRuntime, plan: AtmospherePlan, elapsed: number, reducedMotion: boolean) {
   const time = reducedMotion ? 0 : Math.max(0, elapsed);
-  runtime.fogBanks.forEach((bank) => {
+  if (runtime.upperTime) runtime.upperTime.value = time;
+  for (let index = 0; index < runtime.fogBanks.length; index++) {
+    const bank = runtime.fogBanks[index];
     bank.position.x = wrappedOffset(bank.userData.baseX + plan.fog.driftX * time, -30, 60);
     bank.position.z = wrappedOffset(bank.userData.baseZ + plan.fog.driftZ * time, -30, 60);
     bank.position.y = bank.userData.baseY + (reducedMotion ? 0 : Math.sin(time * 0.055 + bank.userData.phase) * 0.06);
-  });
-  runtime.cloudMasses.forEach((cloud, index) => {
+  }
+  for (let index = 0; index < runtime.cloudMasses.length; index++) {
+    const cloud = runtime.cloudMasses[index];
     const phase = cloud.userData.phase as number;
     const driftScale = cloud.userData.driftScale as number;
     const primary = Math.sin(time * plan.clouds.speed * 0.54 + phase);
@@ -905,9 +858,10 @@ export function updateAtmosphere(runtime: AtmosphereRuntime, plan: AtmospherePla
     cloud.rotation.y = cloud.userData.baseYaw + (reducedMotion ? 0 : primary * 0.018);
     cloud.rotation.x = cloud.userData.basePitch + (reducedMotion ? 0 : secondary * 0.009);
     if (cloud.material instanceof THREE.ShaderMaterial) cloud.material.uniforms.uTime.value = time;
-  });
+  }
   if (runtime.precipitation) runtime.precipitation.material.uniforms.uTime.value = time;
-  runtime.rainCurtains.forEach((curtain, index) => {
+  for (let index = 0; index < runtime.rainCurtains.length; index++) {
+    const curtain = runtime.rainCurtains[index];
     const sourceCloud = runtime.cloudMasses[curtain.userData.cloudIndex];
     curtain.position.x = sourceCloud
       ? sourceCloud.position.x + plan.precipitation.driftX * 0.16
@@ -919,7 +873,7 @@ export function updateAtmosphere(runtime: AtmosphereRuntime, plan: AtmospherePla
       curtain.material.opacity = 0.035 + plan.precipitation.tier * 0.027
         + (reducedMotion ? 0 : Math.sin(time * 0.17 + index) * 0.008);
     }
-  });
+  }
   if (runtime.stormLight?.material instanceof THREE.MeshBasicMaterial) {
     const primary = Math.sin(time / plan.stormLight.minCycleSeconds * Math.PI * 2 + plan.stormLight.phase);
     const secondary = Math.sin(time / (plan.stormLight.minCycleSeconds * 1.73) * Math.PI * 2 + plan.stormLight.phase * 0.61);
@@ -945,17 +899,24 @@ type SceneContentsInput = {
   region: string;
   exerciseId: number;
   lifeProfile: SubsurfaceLifeProfile;
+  currentSpeed?:number;
   wildlifePlan: WildlifePlan;
   displayedFleet: Record<string, number>;
   displayedAirWing: Record<string, number>;
   formationPlan?: readonly FormationUnit[];
   solarDirection?: THREE.Vector3;
+  lunarDirection?: THREE.Vector3;
+  waterLight?: WaterLight;
+  skySeed?: number;
+  painting?: SkyPainting;
+  skyRenderer?: SkyRenderer;
   paintTextures: ScenePaintTextures;
   onPaintReady?: () => void;
   result: boolean | null;
 };
 
 export type AtmosphereRuntime = {
+  upperTime?: { value: number };
   fogBanks: THREE.Mesh[];
   cloudLayer: THREE.Group | null;
   cloudMasses: THREE.Mesh[];
@@ -966,8 +927,8 @@ export type AtmosphereRuntime = {
 
 export type SceneContents = {
   setAboveWaterView: (layer: "surface" | "air") => void;
-  skyCanopy: THREE.Mesh | null;
-  water: THREE.Mesh;
+  skyCanopy: ReturnType<typeof createSkyCanopy> | null;
+  water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   waterGeometry: THREE.PlaneGeometry;
   crestClock: { value: number };
   wavePlan: WaveFieldPlan;
@@ -975,6 +936,7 @@ export type SceneContents = {
   auroraEngine: AuroraEngineRuntime | null;
   underseaSilt: THREE.Points | null;
   seaCreatures: THREE.Group[];
+  seabed:ReturnType<typeof addOceanDepths>|null;
   wildlife: THREE.Group[];
   ships: THREE.Group[];
   aircraft: THREE.Group[];
@@ -991,6 +953,12 @@ export const TACTICAL_GRID_PRESENTATION = {
 } as const;
 
 export function buildSceneContents(input: SceneContentsInput): SceneContents {
+  return finishStage(stageSceneContents(input));
+}
+
+// Use the same generation order for an immediate request and for preparation
+// between frames. Each yield is a point where the renderer can service input.
+export function* stageSceneContents(input:SceneContentsInput):Generator<void,SceneContents> {
   const {
     scene,
     colors,
@@ -1013,20 +981,80 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   } = input;
 
   const solarDirection = input.solarDirection ?? new THREE.Vector3(-.58, .74, .34).normalize();
+  const painting=input.painting??selectPainting(climate,time);
   const skyCanopy = viewLayer === "subsurface" ? null : createSkyCanopy(theme, time, atmospherePlan.fog.horizonDensity, solarDirection);
-  if (skyCanopy) {
+  const vistaSettings={
+    chartSeed:starfieldPlan.seed,skySeed:input.skySeed??starfieldPlan.seed,theme,time,region,
+    sun:solarDirection,moon:input.lunarDirection??new THREE.Vector3(0,-1,0),
+    fog:atmospherePlan.fog.horizonDensity,pigments:plates[painting],
+  };
+  let planets:THREE.Group[]|undefined;
+  let exposure=0,sunlit=false;
+  // Attach before yielding so cancellation releases the map as well.
+  if(skyCanopy)scene.add(skyCanopy);
+  const skyLight=skyCanopy ? acquireVista(input.paintTextures,vistaSettings,skyCanopy.material) : null;
+  yield;
+  if (skyCanopy && skyLight) {
+    bindVista(skyCanopy.material,skyLight.probe);
+    if (scene.fog) {
+      const [, middle, horizon] = skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, atmospherePlan.fog.horizonDensity);
+      scene.fog.color.setHex(horizon).lerp(new THREE.Color(middle), .18);
+      const squall = atmospherePlan.clouds.regime === "cumulonimbus";
+      if (squall) scene.fog.color.multiplyScalar(.63);
+      scene.add(createHorizonMist(scene.fog.color, atmospherePlan.fog.horizonDensity));
+    }
     const paint = nightSkyPaintStrength(time, viewLayer, starfieldPlan.nebulae.length, atmospherePlan.fog.horizonDensity, atmospherePlan.clouds.regime);
-    paintNightCanopy(skyCanopy.material, paint, theme === "light", nightSkyExposure(viewLayer, auroraPlan.visible), input.paintTextures, input.onPaintReady);
-    scene.add(skyCanopy);
+    const clearAir=atmospherePlan.fog.horizonDensity<.016 &&
+      ["clear","cumulus","altocumulus"].includes(atmospherePlan.clouds.regime);
+    sunlit=clearAir && time!=="night" && (viewLayer==="air" || viewLayer==="surface");
+    // In low light the fleet and air cameras also see the full dust and
+    // atmosphere shaders. Cache that distant layer while every hull,
+    // wave, light, shadow and crystal remains in the live pass.
+    const paintable=viewLayer==="stars"||viewLayer==="sky"||
+      (viewLayer==="surface" && !sunlit && paint>0);
+    paintNightCanopy(skyCanopy.material, paint, theme === "light", nightSkyExposure(viewLayer, auroraPlan.visible), input.paintTextures, input.onPaintReady,
+      painting,starfieldPlan.stars,time,atmospherePlan.clouds,
+      input.skyRenderer ?? (climate === "ocean" ? "depth" : "veils"), viewLayer === "sky" && clearAir,solarDirection,sunlit,
+      input.skySeed ?? starfieldPlan.seed,skyCanopy,atmospherePlan.fog.horizonDensity,starfieldPlan.seed,paintable);
+    skyCanopy.material.userData.paintable=paintable && skyCanopy.children.length>0;
+    const chart=viewLayer==="stars";
+    const visibility=1-THREE.MathUtils.smoothstep(atmospherePlan.fog.horizonDensity,.009,.038);
+    exposure=chart ? 1 :
+      visibility*(time==="night"?.63:time==="day"?.10:.29);
+    if(exposure>.04){
+      planets=createVistaSystem(skyLight.worlds,solarDirection,exposure,skyCanopy.material.userData.skyClock,sunlit);
+      for(const planet of planets)skyCanopy.add(planet);
+    }
   }
+  yield;
   const starfield = starfieldPlan.stars.length || starfieldPlan.nebulae.length
     ? createStarfield(scene, starfieldPlan, {
       ...STAR_ATMOSPHERE_DEFAULTS,
       intensity: STAR_ATMOSPHERE_DEFAULTS.intensity * { night: 1, dusk: 0.35, dawn: 0.3, day: 0.06 }[time],
     }, twilightStarTransmission(viewLayer, time))
     : null;
+  if(planets && skyLight && skyCanopy){
+    const masks=starfield?.starBatches.length ? planets.map(createVistaOccluder) : [];
+    if(starfield)for(const mask of masks)starfield.root.add(mask);
+    const clock=skyCanopy.material.userData.skyClock;
+    const seekMoons=planets.length>1?orbitalMotion(skyLight,planets,masks,solarDirection):null;
+    if(skyLight.comet){
+      const comet=createComet(skyLight.comet,exposure,clock);
+      if(sunlit)comet.renderOrder-=1;
+      skyCanopy.add(comet);
+      const head=masks.length?createCometMask(comet):undefined;
+      if(head)starfield?.root.add(head);
+      const seekComet=createCometMotion(skyLight.comet,skyLight.plan,solarDirection,comet,head);
+      clock.sampleOrbit=(seconds:number)=>{seekMoons?.(seconds);seekComet(seconds);};
+    }else if(seekMoons)clock.sampleOrbit=seekMoons;
+  }
 
-  const waterGeometry = new THREE.PlaneGeometry(85, 85, wavePlan.gridSegments, wavePlan.gridSegments);
+  yield;
+  // Two samples per original interval keep steep swells in contact with a
+  // close-up hull. The wake fitter reads these exact dimensions.
+  // The stars layer has no visible water and never fits wakes to it.
+  const segments = viewLayer === "stars" ? 1 : wavePlan.gridSegments * (viewLayer === "surface" || viewLayer === "air" ? 2 : 1);
+  const waterGeometry = new THREE.PlaneGeometry(85, 85, segments, segments);
   const positions = waterGeometry.attributes.position as THREE.BufferAttribute;
   if (viewLayer === "surface" || viewLayer === "air") {
     // Keep the near wave mesh at its native resolution. Fan its outer rows
@@ -1055,11 +1083,18 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     depthWrite: viewLayer !== "subsurface",
     side: THREE.DoubleSide,
   });
-  const [, reflectedMid, reflectedHorizon] = skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, atmospherePlan.fog.horizonDensity);
+  const environment=skyLight??acquireVista(input.paintTextures,vistaSettings,waterMaterial);
+  bindVista(waterMaterial,environment.probe);
+  const reflectedColors = skyCanopyColors(SKY_CANOPY_COLORS[theme][time], theme, time, atmospherePlan.fog.horizonDensity);
+  const [, reflectedMid, reflectedHorizon] = reflectedColors;
   const reflectedSky = new THREE.Color(reflectedMid).lerp(new THREE.Color(reflectedHorizon), 0.54);
   const crestClock = viewLayer === "stars" ? { value: 0 } : viewLayer === "subsurface"
     ? addUnderwaterRipples(waterMaterial, wavePlan)
-    : addSurfaceWaterPaint(waterMaterial, wavePlan, time, reflectedSky, theme === "light", input.paintTextures, input.onPaintReady);
+    : addSurfaceWaterPaint(waterMaterial, wavePlan, time, {
+      colors: reflectedColors, atmosphere: atmospherePlan, light: input.waterLight,
+      painting,
+      aurora: auroraPlan.visible ? auroraPlan.intensity : 0,
+    }, theme === "light", input.paintTextures, input.onPaintReady);
   const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.name = "low-poly-water";
   // The distant canopy uses a negative transparent render order. Drawing the
@@ -1094,34 +1129,39 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
   }
 
   if (atmospherePlan.stormLight.visible && viewLayer !== "subsurface" && viewLayer !== "stars") {
-    const lightningBody = new THREE.TetrahedronGeometry(0.55, 0);
-    const lightningEdges = new THREE.EdgesGeometry(lightningBody);
-    lightningBody.dispose();
-    const bolt = new THREE.LineSegments(
-      lightningEdges,
-      new THREE.LineBasicMaterial({ color: theme === "dark" ? 0xc9bfd8 : 0x807794, transparent: true, opacity: 0.72 }),
-    );
-    bolt.scale.set(0.45, 5.6, 0.45);
-    bolt.position.set(12, 9, -18);
-    bolt.rotation.z = 0.18;
+    // Trace a single stationary channel and a pair of short forks. The
+    // surrounding storm glow keeps its original slow, non-flashing clock.
+    const points = [
+      [0, 10.6], [.23, 9.47], [.12, 9.42], [.62, 8.55], [.49, 8.51], [.71, 8.11],
+      [.47, 7.39], [.65, 7.34], [.38, 6.76], [.19, 6.69], [-.09, 5.81],
+      [-.34, 5.76], [-.5, 5.29], [-.39, 5.24], [-.73, 4.72],
+    ];
+    const segments: number[] = [];
+    const trace = (path: number[][]) => {
+      for (let i = 1; i < path.length; i++) segments.push(...path[i - 1], 0, ...path[i], 0);
+    };
+    trace(points);
+    trace([points[5], [1.1, 7.87], [1.29, 7.35], [1.61, 7.12]]);
+    trace([points[8], [0, 6.48], [-.25, 6.44], [-.69, 5.95]]);
+    const path = new THREE.BufferGeometry();
+    path.setAttribute("position", new THREE.Float32BufferAttribute(segments, 3));
+    const bolt = new THREE.LineSegments(path,
+      new THREE.LineBasicMaterial({ color: 0xf2f5ff, transparent: true, opacity: .62, depthWrite: false }));
+    bolt.position.set(12, 0, -18);
     scene.add(bolt);
   }
 
   let underseaSilt: THREE.Points | null = null;
   let seaCreatures: THREE.Group[] = [];
+  let seabed:ReturnType<typeof addOceanDepths>|null=null;
   if (viewLayer === "subsurface") {
     const siltRandom = seededRandom(stableSeed(exerciseId, region, climate, "silt"));
-    const rockRandom = seededRandom(stableSeed(exerciseId, region, climate, "rocks"));
-    if (lifeProfile.seabedY !== null) {
-      const seabed = new THREE.Mesh(
-        new THREE.PlaneGeometry(90, 90, 16, 16),
-        new THREE.MeshStandardMaterial({ color: theme === "dark" ? 0x142b32 : 0x41666a, roughness: 0.98, metalness: 0 }),
-      );
-      seabed.rotation.x = -Math.PI / 2;
-      seabed.position.y = lifeProfile.seabedY;
-      seabed.receiveShadow = true;
-      scene.add(seabed);
-    }
+    yield;
+    seabed=yield* stageOceanDepths({
+      currentSpeed:input.currentSpeed,
+      scene, water: waterMaterial, clock: crestClock, profile: lifeProfile, time, polar: climate !== "ocean",
+      lightTheme: theme === "light", rockSeed: stableSeed(exerciseId, region, climate, "rocks"), light: input.waterLight,
+    });
 
     const siltCount = 520;
     const silt = new Float32Array(siltCount * 3);
@@ -1132,51 +1172,34 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     }
     const siltGeometry = new THREE.BufferGeometry();
     siltGeometry.setAttribute("position", new THREE.BufferAttribute(silt, 3));
-    underseaSilt = new THREE.Points(
-      siltGeometry,
-      new THREE.PointsMaterial({ color: theme === "dark" ? 0x86afb0 : 0xb8d1cb, size: 0.035, transparent: true, opacity: 0.38 }),
-    );
+    const siltMaterial = new THREE.PointsMaterial({
+      color: theme === "dark" ? 0x86afb0 : 0xb8d1cb, size: 0.063, transparent: true, opacity: 0.45, depthWrite: false,
+    });
+    siltMaterial.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+        diffuseColor.a *= 1.0 - smoothstep(0.05, 0.50, length(gl_PointCoord - 0.5));
+        #include <opaque_fragment>
+      `);
+    };
+    underseaSilt = new THREE.Points(siltGeometry, siltMaterial);
     scene.add(underseaSilt);
-
-    const rockMaterial = new THREE.MeshStandardMaterial({ color: theme === "dark" ? 0x233b40 : 0x587678, roughness: 1, flatShading: true });
-    for (let index = 0; index < (lifeProfile.seabedY === null ? 5 : 18); index++) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35 + rockRandom() * 0.48, 0), rockMaterial);
-      const angle = (index / 18) * Math.PI * 2;
-      const radius = 5 + (index % 6) * 2.1;
-      rock.position.set(Math.cos(angle) * radius, lifeProfile.seabedY === null ? -9 - rockRandom() * 3 : lifeProfile.seabedY + 0.25, Math.sin(angle) * radius);
-      rock.scale.y = 0.38 + rockRandom() * 0.2;
-      scene.add(rock);
-    }
 
     const lifeColor = climate === "ocean"
       ? (theme === "dark" ? 0x7da8aa : 0xb7d0c8)
       : (theme === "dark" ? 0x91aebc : 0xc5d8d8);
-    seaCreatures = createSeaLife(lifeProfile, stableSeed(exerciseId, region, climate, "fauna"), lifeColor);
-    scene.add(...seaCreatures);
+    seaCreatures = createSeaLife(lifeProfile, stableSeed(exerciseId, region, climate, "fauna"), lifeColor, scene);
   }
 
+  yield;
   const visibleWildlife = wildlifeForView(wildlifePlan, viewLayer);
   const iceSupports = createWildlifeIceSupports(scene, visibleWildlife, theme);
   if (climate !== "ocean" && viewLayer !== "subsurface" && viewLayer !== "stars") {
-    const iceRandom = seededRandom(stableSeed(exerciseId, region, climate, "ice"));
-    const iceMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, flatShading: true });
-    for (let index = 0; index < 15 - iceSupports.size; index++) {
-      const size = 0.8 + iceRandom() * 1.7;
-      const thickness = 0.21 + size * 0.13;
-      const ice = new THREE.Mesh(colorIceFaces(new THREE.CylinderGeometry(size, size * (0.86 + iceRandom() * 0.12), thickness, 7), theme === "dark"), iceMaterial);
-      ice.scale.z = 0.62 + 0.10 * (index % 4);
-      const angle = (index / 15) * Math.PI * 2;
-      // Unoccupied scenery is outside the shared animal supports, never
-      // substituted for a support that the animation merely claims exists.
-      const radius = 16 + (index % 3) * 2.2;
-      ice.position.set(Math.cos(angle) * radius, thickness * 0.17, Math.sin(angle) * radius);
-      ice.rotation.y = iceRandom() * Math.PI;
-      scene.add(ice);
-    }
+    scene.add(createPackIce(stableSeed(exerciseId, region, climate, "ice"),
+      15 - iceSupports.size, solarDirection, time === "night"));
   }
 
   const wildlife = visibleWildlife.map((member) => {
-    const animal = createWildlifeAvatar(member, theme);
+    const animal = createWildlifeAvatar(member, theme, scene);
     const support = iceSupports.get(member.groupId);
     if (member.medium === "ice" && support) {
       animal.userData.support = support;
@@ -1216,13 +1239,25 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     atmospherePlan.fog.horizonDensity,
     atmospherePlan.precipitation.tier,
   );
+  // One linear sky colour serves every instance of the same livery.
+  // The glints follow the existing light and each surface normal at draw time.
+  function illuminate(group: THREE.Group) {
+    for (const part of group.children) {
+      if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial){
+        part.material.userData.marineSky = reflectedSky;
+        bindVista(part.material,environment.probe);
+      }
+    }
+  }
   const ships: THREE.Group[] = [];
-  formation.filter((unit) => unit.domain !== "air").forEach((unit) => {
+  yield;
+  if (viewLayer !== "stars") for(const unit of formation) {
+    if (unit.domain === "air") continue;
     const { type } = unit;
-    if (viewLayer === "stars") return;
     const submarine = SUBMARINE_TYPES.includes(type);
-    if (viewLayer === "subsurface" && !submarine) return;
-    const ship = createShip(type, result === true ? 0x83afa6 : 0x8a9fa5, time);
+    if (viewLayer === "subsurface" && !submarine) continue;
+    const ship = createShip(type, result === true ? 0x83afa6 : 0x8a9fa5, time, scene);
+    illuminate(ship);
     attachDreamEmission(
       ship,
       createDreamEmissionProfile(stableSeed(exerciseId, unit.key), time, submarine ? "submarine" : "ship", dreamVisibilityLift),
@@ -1234,12 +1269,15 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     ship.userData.formationUnit = unit;
     scene.add(ship);
     ships.push(ship);
-  });
+    if (ships.length % 8 === 0) yield;
+  }
 
   const aircraft: THREE.Group[] = [];
-  if (viewLayer !== "subsurface" && viewLayer !== "stars") formation.filter((unit) => unit.domain === "air").forEach((unit) => {
+  if (viewLayer !== "subsurface" && viewLayer !== "stars") for(const unit of formation) {
+    if (unit.domain !== "air") continue;
     const { type } = unit;
-    const craft = createAircraft(type, result === true ? 0x83c2b6 : 0x91b6af, time);
+    const craft = createAircraft(type, result === true ? 0x83c2b6 : 0x91b6af, time, scene);
+    illuminate(craft);
     attachDreamEmission(
       craft,
       createDreamEmissionProfile(stableSeed(exerciseId, unit.key), time, "aircraft", dreamVisibilityLift),
@@ -1252,7 +1290,9 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     craft.userData.formationUnit = unit;
     scene.add(craft);
     aircraft.push(craft);
-  });
+    if (aircraft.length % 8 === 0) yield;
+  }
+  yield;
 
   // Both perspectives share the same water, formations and weather. Only
   // the markers from the current disclosed contact domain change with the view.
@@ -1286,6 +1326,7 @@ export function buildSceneContents(input: SceneContentsInput): SceneContents {
     foamMesh,
     auroraEngine,
     underseaSilt,
+    seabed,
     seaCreatures,
     wildlife,
     ships,

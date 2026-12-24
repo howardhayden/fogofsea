@@ -18,7 +18,9 @@ export const AURORA_ENGINE_LIMITS = {
   veilCount: 5,
   maxCurtains: 7,
   maxTriangles: 50_400,
-  maxVertices: 151_200,
+  // Each veil has 1,440 distinct final corners plus the 11 vertices
+  // in the first column and 36 alternating boundary vertices.
+  maxVertices: 52_045,
 } as const;
 
 /** Bounded color-energy lift: brighter than the prior muted veil without
@@ -50,9 +52,12 @@ function curtainVertexIndex(veil: number, column: number, row: number) {
 export function createAuroraSplineGeometry(band: AuroraBandPlan) {
   const columns = AURORA_ENGINE_LIMITS.horizontalSegments;
   const rows = AURORA_ENGINE_LIMITS.verticalSegments;
-  const vertices: number[] = [];
-  const uvs: number[] = [];
-  const veilIndices: number[] = [];
+  const gridVertices = (columns + 1) * (rows + 1) * AURORA_ENGINE_LIMITS.veilCount;
+  const capacity = AURORA_ENGINE_LIMITS.maxVertices / AURORA_ENGINE_LIMITS.maxCurtains;
+  const vertices = new Float32Array(capacity * 3);
+  const uvs = new Float32Array(capacity * 2);
+  const veilIndices = new Uint8Array(capacity);
+  let nextVertex = 0;
   const veilOffsets = [-2, -1, 0, 1, 2] as const;
 
   veilOffsets.forEach((veilOffset, veil) => {
@@ -84,14 +89,43 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
         const x = footX + rise * band.verticalSkew * (.35 + .38 * fold) + separation * Math.sin(route);
         const y = footY + rise * sheetLength;
         const z = footZ + separation + rise * band.rippleDepth * .095;
-        vertices.push(x, y, z);
-        uvs.push(u, v);
-        veilIndices.push(veil);
+        const i = nextVertex++;
+        vertices[3 * i] = x;
+        vertices[3 * i + 1] = y;
+        vertices[3 * i + 2] = z;
+        uvs[2 * i] = u;
+        uvs[2 * i + 1] = v;
+        veilIndices[i] = veil;
       }
     }
   });
 
-  const indices: number[] = [];
+  // Every triangle has a different shade, but only its final vertex
+  // supplies a flat varying in WebGL 2. Keep all original corners and
+  // duplicate only a final corner already claimed by another triangle.
+  // This preserves winding, diagonal choice, blending order and all UVs.
+  const indices = new Uint16Array(veilOffsets.length * columns * rows * 6);
+  const shades = new Float32Array(capacity).fill(1);
+  const claimed = new Uint8Array(gridVertices);
+  let cursor = 0;
+  function triangle(a: number, b: number, c: number) {
+    const id = cursor / 3;
+    if (claimed[c]) {
+      const copy = nextVertex++;
+      vertices[3 * copy] = vertices[3 * c];
+      vertices[3 * copy + 1] = vertices[3 * c + 1];
+      vertices[3 * copy + 2] = vertices[3 * c + 2];
+      uvs[2 * copy] = uvs[2 * c];
+      uvs[2 * copy + 1] = uvs[2 * c + 1];
+      veilIndices[copy] = veilIndices[c];
+      c = copy;
+    } else claimed[c] = 1;
+    shades[c] = 0.976 + ((id * 17 + band.layer * 23) % 9) / 8 * 0.024;
+    indices[cursor++] = a;
+    indices[cursor++] = b;
+    indices[cursor++] = c;
+  }
+
   for (let veil = 0; veil < veilOffsets.length; veil += 1) {
     for (let column = 0; column < columns; column += 1) {
       for (let row = 0; row < rows; row += 1) {
@@ -99,28 +133,24 @@ export function createAuroraSplineGeometry(band: AuroraBandPlan) {
         const b = curtainVertexIndex(veil, column, row + 1);
         const c = curtainVertexIndex(veil, column + 1, row);
         const d = curtainVertexIndex(veil, column + 1, row + 1);
-        if ((column + row + veil) % 2 === 0) indices.push(a, b, c, b, d, c);
-        else indices.push(a, b, d, a, d, c);
+        if ((column + row + veil) % 2 === 0) {
+          triangle(a, b, c);
+          triangle(b, d, c);
+        } else {
+          triangle(a, b, d);
+          triangle(a, d, c);
+        }
       }
     }
   }
 
-  const indexed = new THREE.BufferGeometry();
-  indexed.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  indexed.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  indexed.setAttribute("aVeilIndex", new THREE.Float32BufferAttribute(veilIndices, 1));
-  indexed.setIndex(indices);
-  const geometry = indexed.toNonIndexed();
-  indexed.dispose();
-
-  const positions = geometry.getAttribute("position");
-  const facetShade = new Float32Array(positions.count);
-  for (let triangle = 0; triangle < positions.count / 3; triangle += 1) {
-    const shade = 0.976 + ((triangle * 17 + band.layer * 23) % 9) / 8 * 0.024;
-    facetShade.fill(shade, triangle * 3, triangle * 3 + 3);
-  }
+  const geometry = new THREE.BufferGeometry();
   geometry.name = "fastnoise-domain-warp-spline-veils";
-  geometry.setAttribute("aFacetShade", new THREE.BufferAttribute(facetShade, 1));
+  geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute("aVeilIndex", new THREE.BufferAttribute(veilIndices, 1));
+  geometry.setAttribute("aFacetShade", new THREE.BufferAttribute(shades, 1));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -131,8 +161,12 @@ const DOMAIN_WARP_GLSL = `
   // WebGL-safe vector grid following FastNoise Lite's BasicGrid domain-warp
   // organization: Hermite-smoothed cell vectors, progressively accumulated.
   vec2 fnlGridVector(vec2 cell, float seed) {
-    float angle = fract(sin(dot(cell + seed, vec2(127.1, 311.7))) * 43758.5453123) * 6.28318530718;
-    return vec2(cos(angle), sin(angle));
+    // A unit vector from a polynomial hash avoids three trigonometric
+    // evaluations for every corner of every warp octave.
+    vec3 h = fract((cell.xyx + seed) * vec3(.1031,.1030,.0973));
+    h += dot(h,h.yzx + 33.33);
+    vec2 d = fract((h.xx + h.yz) * h.zy) * 2.0 - 1.0;
+    return d * inversesqrt(max(.0001, dot(d,d)));
   }
   vec2 fnlBasicGridWarp(vec2 point, float seed) {
     vec2 cell = floor(point);
@@ -181,10 +215,11 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
       uniform float uPhase;
       uniform float uWaveAmplitude;
       uniform float uWaveSpeed;
+      uniform float uProminence;
       attribute float aFacetShade;
       attribute float aVeilIndex;
       varying vec2 vUv;
-      varying float vFacetShade;
+      flat varying float vFacetShade;
       varying float vVeilIndex;
       ${DOMAIN_WARP_GLSL}
       void main() {
@@ -200,6 +235,9 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
         vec3 transformed = position;
         transformed.x += warp.x * uWaveAmplitude * .42 * sideEnvelope;
         transformed.y += (warp.y * .61 + travelingFold * .19) * uWaveAmplitude * sideEnvelope;
+        // Carry the western return fold down toward the ice horizon. Keep
+        // the foot darkening naturally where it passes behind islands.
+        transformed.y -= (1.0 - smoothstep(.11,.54,uv.x)) * uProminence * 3.32;
         transformed.z += (warp.x * .86 + travelingFold * .42) * uWaveAmplitude * sideEnvelope;
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -219,49 +257,57 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
       uniform float uWaveSpeed;
       uniform float uProminence;
       varying vec2 vUv;
-      varying float vFacetShade;
+      flat varying float vFacetShade;
       varying float vVeilIndex;
       float rayHash(float cell) {
-        return fract(sin(cell * 127.1 + uPhase * 13.7) * 4375.54);
+        float h = fract((cell + uPhase) * .1031);
+        h *= h + 33.33;
+        return fract(h * h * 2.0);
       }
       void main() {
         float time = uTime * uWaveSpeed;
         float u = vUv.x;
         float sideFade = smoothstep(0.0, 0.09, u) * (1.0 - smoothstep(0.90, 1.0, u));
         float curl = sin(u * 22.0 + uPhase * .63 + 1.5 * sin(u * 8.3 - time * .25));
-        float hem = .79 + .055 * curl + .021 * sin(u * 46.0 + curl * 1.9 + time * .33);
+        float fold = sin(u * 46.0 + curl * 1.9 + time * .33);
+        float hem = .79 + .062 * curl + .023 * fold + .009 * sin(u * 117.0 + fold * 2.6 + time);
         float above = hem - vUv.y;
-        float tailFade = smoothstep(-.032, .010, above);
+        float tailFade = smoothstep(-.038, .048, above);
         // Irregular groups of fine, magnetic-field-aligned beams. A ray's
         // width and height belong to its longitude, not to a noisy UV sheet.
         float packet = .5 + .5 * sin(u * 26.0 + 2.15 * sin(u * 10.0 + uPhase) - time * .48);
-        float grainU = u + .009 * sin(u * 23.0 - time * .43)
-          + above * (.004 * curl + .002 * sin(u * 16.0 + time * .29));
-        float grid = grainU * 245.0 + time * .29;
+        float grainU = u + .009 * sin(u * 23.0 - time * .43) + .0023 * fold
+          + above * (.012 * curl + .011 * sin(u * 16.0 + time * .29));
+        float grid = grainU * 416.0 + time * .29;
         float cell = floor(grid);
         float seed = rayHash(cell);
         float center = .24 + .52 * seed;
         float width = .065 + .27 * pow(rayHash(cell + 83.0), 2.0);
-        float aa = min(.24, fwidth(grid) * .45);
-        float strand = exp(-pow((fract(grid) - center) / (width + aa), 2.0)) * width / (width + aa);
-        float fine = .5 + .5 * sin(grainU * 2240.0 + 2.4 * sin(grainU * 301.0));
+        float aa = min(.48, fwidth(grid) * .45);
+        float transverse = (fract(grid) - center) / (width + aa);
+        float strand = exp(-transverse*transverse) * width / (width + aa);
+        float fine = .5 + .5 * sin(grainU * 1900.0 + 2.4 * sin(grainU * 301.0));
         float individual = .18 + .82 * pow(rayHash(cell + 47.0), 1.47);
         float ribbons = .5 + .5 * sin(grainU * 113.0 + 2.5 * sin(grainU * 37.0 + uPhase));
-        float rays = (.17 + .20 * ribbons + 1.27 * strand * individual) * (.81 + .19 * fine);
-        float rayHeight = .108 + .31 * packet + .25 * ribbons + .21 * seed * individual;
-        float reach = 1.0 - smoothstep(.015, rayHeight, max(above, 0.0));
-        float rim = exp(-abs(above) * 61.0);
-        float footGlow = exp(-abs(above) * 18.0);
+        float rays = (.24 + .41 * ribbons + 1.49 * strand * individual) * (.74 + .26 * fine);
+        float rayHeight = .31 + .28 * packet + .19 * ribbons + .16 * seed * individual;
+        float reach = 1.0 - smoothstep(.045, rayHeight, max(above, 0.0));
+        float rim = exp(-abs(above) * 35.0);
+        float footGlow = exp(-abs(above) * 11.0);
         float centerWeight = 1.0 - smoothstep(0.0, 1.6, abs(vVeilIndex - 2.0));
         float opening = .38 + .62 * smoothstep(-.86, .74, sin(u * 12.0 + .72 * uPhase + .52 * curl));
-        float core = rim * (1.37 + .78 * packet);
-        float column = tailFade * reach * (rays * (1.35 + .92 * packet) + .11);
-        float glow = footGlow * .59;
-        float light = (core + column + glow) * centerWeight + (glow + column * .28) * (1.0 - centerWeight) * .42;
-        float alpha = min(.93, uOpacity * sideFade * opening * uProminence * light) * smoothstep(.005, .10, vUv.y);
+        float core = rim * (.49 + .42 * packet);
+        float column = tailFade * reach * (rays * (1.08 + .76 * packet) + .12);
+        float glow = footGlow * .61;
+        float light = (core + column + glow) * centerWeight + (glow + column * .42) * (1.0 - centerWeight) * .46;
+        float edge = smoothstep(.005, .10, vUv.y) * (1.0 - smoothstep(.885, 1.0, vUv.y));
+        float alpha = min(.93, uOpacity * sideFade * opening * uProminence * light) * edge;
         if (alpha < .0025) discard;
-        float peak = smoothstep(.55, .94, packet) * smoothstep(.24, .65, above);
-        vec3 bodyColor = mix(uColor, uAccentColor, .16 + peak * .63);
+        float peak = smoothstep(.11, .57, above) * (.42 + .54 * packet);
+        vec3 bodyColor = mix(uColor, uAccentColor, .06 + peak * .75);
+        float highVeil = smoothstep(.18, .54, above + .08 * curl + .037 * ribbons);
+        vec3 upperColor = mix(vec3(.33,.19,.88), vec3(.84,.18,.51), packet);
+        bodyColor = mix(bodyColor,upperColor, highVeil*.80);
         float turningLight = smoothstep(.76, .995, .5 + .5 * sin(u * 22.0 + uPhase + .7 * curl));
         float lowerEdgeMix = smoothstep(.56, .805, vUv.y) * (.26 * footGlow + .74 * rim)
           * turningLight * .91;
@@ -277,6 +323,7 @@ function auroraMaterial(band: AuroraBandPlan, plan: AuroraPlan) {
       }
     `,
     transparent: true,
+    forceSinglePass: true,
     depthWrite: false,
     depthTest: true,
     fog: true,

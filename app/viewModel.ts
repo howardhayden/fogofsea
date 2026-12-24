@@ -37,7 +37,7 @@ export const VIEW_CONFIG: Record<ViewLayer, ViewConfig> = {
     maxPolarAngle: 1.49,
   },
   surface: {
-    camera: [14, 12, 17],
+    camera: [14, 2.65, 17],
     target: [0, 0, 0],
     minDistance: 9,
     maxDistance: 34,
@@ -185,7 +185,12 @@ export function getCelestialProminence(input: CelestialProminenceInput): Celesti
       ? (input.body === "sun" ? 2.15 : 1.9)
       : (input.body === "sun" ? 1.35 : 1.2);
   const bodyRadius = rounded(viewRadius * trafficFactor);
-  const haloRadius = rounded(bodyRadius * (input.viewLayer === "stars" ? 2.05 : 1.72));
+  // Size the outer light independently of the occulting disc. At the
+  // chart's standard lens the twelve corners span 91% of the height.
+  const haloScale = input.body === "moon" ? (input.viewLayer === "stars" ? 2.05 : 1.72)
+    : input.viewLayer === "stars" ? 4.68 : input.viewLayer === "sky" ? 5.6
+    : input.viewLayer === "subsurface" ? 3.35 : 5.1;
+  const haloRadius = rounded(bodyRadius * haloScale);
   const haloOpacity = rounded((input.viewLayer === "stars" ? 0.34 : 0.22) * (0.88 + trafficFactor * 0.12));
   const distance = input.viewLayer === "stars" ? 58 : input.viewLayer === "subsurface" ? 46 : input.viewLayer === "sky" ? 66 : 72;
   const subsurfaceVisible = input.viewLayer !== "subsurface" || input.subsurfaceTransmission === true;
@@ -224,35 +229,96 @@ export function createStarPlacements(seed: number, count = 960): StarPlacement[]
 export type SubsurfaceLifeProfile = {
   key: "reef-shelf" | "temperate-channel" | "pelagic-deep" | "polar-shelf" | "polar-trench" | "glacial-sound";
   solitaryCount: number;
+  /** Number of individuals, divided into complete schools for this region. */
   schoolCount: number;
+  regionId?: string;
+  season?: string;
+  schoolSize?: number;
+  fishLength?: number;
+  fishLabel?: string;
+  solitaryLabel?: string;
+  rayLabel?: string;
+  light?: "day" | "dawn" | "dusk" | "night";
   depthLabel: string;
   seabedY: number | null;
 };
 
-export function getSubsurfaceLifeProfile(climate: "ocean" | "arctic" | "antarctic", region: string, exerciseId: number): SubsurfaceLifeProfile {
-  const random = seededRandom(stableSeed(exerciseId, region, climate, "fauna-profile"));
-  const lowerRegion = region.toLowerCase();
-  let key: SubsurfaceLifeProfile["key"];
-  if (lowerRegion.includes("reef")) key = "reef-shelf";
-  else if (lowerRegion.includes("temperate") || lowerRegion.includes("strait")) key = "temperate-channel";
-  else if (lowerRegion.includes("trench") || lowerRegion.includes("ice margin")) key = climate === "ocean" ? "pelagic-deep" : "polar-trench";
-  else if (lowerRegion.includes("glacier") || lowerRegion.includes("research corridor")) key = "glacial-sound";
-  else if (climate === "ocean") key = "pelagic-deep";
-  else key = "polar-shelf";
-  const profile = {
-    "reef-shelf": { solitary: [4, 7], school: [18, 34], depthLabel: "upper shelf and reef edge", seabedY: -6.35 },
-    "temperate-channel": { solitary: [3, 6], school: [12, 26], depthLabel: "midwater channel", seabedY: -6.35 },
-    "pelagic-deep": { solitary: [1, 3], school: [0, 14], depthLabel: "open midwater above deep water", seabedY: null },
-    "polar-shelf": { solitary: [2, 4], school: [0, 16], depthLabel: "sparse polar shelf", seabedY: -6.35 },
-    "polar-trench": { solitary: [1, 2], school: [0, 8], depthLabel: "cold midwater above a trench", seabedY: null },
-    "glacial-sound": { solitary: [2, 4], school: [8, 20], depthLabel: "glacial sound midwater", seabedY: -6.35 },
-  }[key];
-  const between = ([minimum, maximum]: number[]) => minimum + Math.floor(random() * (maximum - minimum + 1));
+type WaterColumn = Pick<SubsurfaceLifeProfile, "key" | "depthLabel" | "seabedY" | "rayLabel"> & {
+  fishLabel: string;
+  fishLength: number;
+  solitaryLabel: string;
+  schools: number;
+  schoolSize: number;
+  foragers: number;
+};
+
+// These are encounters within a small visible volume, not biomass estimates.
+// Keep the deep channels open below the animals. Only shelves have a bottom.
+const grounds: Record<string, WaterColumn> = {
+  "pelagic-island-arc": {
+    key: "reef-shelf", depthLabel: "volcanic island slope", seabedY: -6.35,
+    fishLabel: "Bigeye scad", fishLength: .23, solitaryLabel: "Trevally", rayLabel: "Eagle ray",
+    schools: 8, schoolSize: 34, foragers: 9,
+  },
+  "western-tropical-passage": {
+    key: "reef-shelf", depthLabel: "outer reef and drop-off", seabedY: -6.35,
+    fishLabel: "Fusilier", fishLength: .25, solitaryLabel: "Trevally", rayLabel: "Eagle ray",
+    schools: 9, schoolSize: 32, foragers: 10,
+  },
+  "equatorial-convergence": {
+    key: "pelagic-deep", depthLabel: "open channel between reef shelves", seabedY: null,
+    fishLabel: "Mackerel", fishLength: .26, solitaryLabel: "Tuna",
+    schools: 7, schoolSize: 36, foragers: 7,
+  },
+  "temperate-strait": {
+    key: "temperate-channel", depthLabel: "rocky strait and tidal seams", seabedY: -6.35,
+    fishLabel: "Mackerel", fishLength: .31, solitaryLabel: "Sea bass",
+    schools: 7, schoolSize: 34, foragers: 8,
+  },
+  "boreal-ice-gate": {
+    key: "polar-shelf", depthLabel: "shelf beneath the ice edge", seabedY: -6.35,
+    fishLabel: "Arctic cod", fishLength: .22, solitaryLabel: "Cod",
+    schools: 7, schoolSize: 32, foragers: 6,
+  },
+  "polar-archipelago": {
+    key: "polar-shelf", depthLabel: "pack ice above a rocky sill", seabedY: -6.35,
+    fishLabel: "Arctic cod", fishLength: .20, solitaryLabel: "Cod",
+    schools: 6, schoolSize: 36, foragers: 5,
+  },
+  "southern-ice-margin": {
+    key: "polar-trench", depthLabel: "midwater over the continental slope", seabedY: null,
+    fishLabel: "Lanternfish", fishLength: .13, solitaryLabel: "Toothfish",
+    schools: 5, schoolSize: 32, foragers: 4,
+  },
+  "austral-research-corridor": {
+    key: "glacial-sound", depthLabel: "glacier-fed shelf waters", seabedY: -6.35,
+    fishLabel: "Silverfish", fishLength: .205, solitaryLabel: "Icefish",
+    schools: 7, schoolSize: 36, foragers: 7,
+  },
+};
+
+// Support earlier scenarios that only have a display name.
+function legacyGround(climate: string, name: string) {
+  if (climate === "antarctic") return /glaci|research|sound|shelf/i.test(name) ? "austral-research-corridor" : "southern-ice-margin";
+  if (climate === "arctic") return /boreal/i.test(name) ? "boreal-ice-gate" : "polar-archipelago";
+  if (/reef|western tropical/i.test(name)) return "western-tropical-passage";
+  if (/island arc|outer sound/i.test(name)) return "pelagic-island-arc";
+  if (/temperate|strait/i.test(name)) return "temperate-strait";
+  return "equatorial-convergence";
+}
+
+export function getSubsurfaceLifeProfile(
+  climate: "ocean" | "arctic" | "antarctic", region: string, exerciseId: number,
+  regionId = "", season = "", light: NonNullable<SubsurfaceLifeProfile["light"]> = "day",
+) {
+  const id = Object.hasOwn(grounds, regionId) ? regionId : legacyGround(climate, region);
+  const { schools, schoolSize, foragers, ...habitat } = grounds[id];
+  const random = seededRandom(stableSeed(exerciseId, id, "fauna-profile"));
+  const summer = season === "summer" && (climate !== "ocean" || habitat.key === "temperate-channel");
+  const groups = schools + Number(summer) + Math.floor(random() * 2);
   return {
-    key,
-    solitaryCount: between(profile.solitary),
-    schoolCount: between(profile.school),
-    depthLabel: profile.depthLabel,
-    seabedY: profile.seabedY,
+    ...habitat, regionId: id, season, light, schoolSize,
+    solitaryCount: foragers + Math.floor(random() * 3),
+    schoolCount: groups * schoolSize,
   };
 }

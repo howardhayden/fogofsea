@@ -1,0 +1,192 @@
+/* Keep the live WebGL surface on its own layer. HUD glass and sheets
+   still sample the same image and retain their own stacking order. */
+.battlefield-canvas > canvas {
+  contain: strict;
+  isolation: isolate;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* Apple instruments and sheets */
+.sea-hub {
+ --font-data:var(--font-ui);
+ --deck-glass:linear-gradient(165deg,#224153ca,#071923d6 70%);
+ --deck-shadow:0 6px 24px #02192726, inset 0 1px 1px #f5ffff2e;
+ font-family:var(--font-ui); font-variant-numeric:tabular-nums;
+}
+.sea-hub .opening {font-family:var(--font-ui)}
+.sea-hub .opening .title-begin,.sea-hub .opening .title-actions button,.opening .title-name {border-radius:16px}
+.sea-hub .title-mark {margin-bottom:clamp(19px,4.8vh,56px)}
+.sea-hub .title-series {font-size:clamp(10px,.83vw,14px)}
+.sea-hub .opening .title-actions button {min-height:46px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.sea-hub .opening .title-actions button {font-size:15px}
+.sea-hub select:not(.trial-bar select) {border-radius:11px;border:1px solid var(--glass-rim);padding-inline:12px;font:500 15px var(--font-ui)}
+.sea-hub select:not(.trial-bar select) {appearance:auto;-webkit-appearance:auto;cursor:pointer}
+.sea-hub :is(.guide-header>button,.academy-close,.sheet-close) {border-radius:50%;background:#93acba25;border:0;display:grid;place-items:center;color:var(--text);font:400 24px/1 var(--font-ui);padding:0;width:42px;height:42px;flex:0 0 auto}
+.sea-hub .opening .match-backdrop {z-index:41;padding:14px}
+@keyframes menu-in {from {opacity:.2;scale:.96;translate:0 -6px}to{opacity:1;scale:1;translate:0 0}}
+@keyframes fade-in {from {opacity:0}to {opacity:1}}
+@keyframes zoom-in {from {opacity:.2;transform:translateY(13px) scale(.93)}to {transform:none;opacity:1}}
+@keyframes sheet-up {from {transform:translateY(95%)}to {transform:none}}
+@media(max-width:760px) {
+ .sea-hub select:not(.trial-bar select) {font-size:16px}
+ .sea-hub .opening .match-backdrop {align-items:end;padding:0}
+ .sea-hub .title-mark {margin-bottom:0}
+}
+@media(max-height:520px) and (orientation:landscape) {
+ .sea-hub .title-mark {margin-bottom:0}
+}
+/* Simulator camera controls */
+.sea-hub .trials,.sea-hub .live-match {font:500 14px var(--font-ui);color:#fff8ec}
+.sea-hub .trial-bar {gap:7px;left:20px;top:20px;align-items:center}
+.sea-hub .trials :is(.course-strip,.trial-readout,.trial-layers,.trial-weather,.trial-bar button,.trial-bar select,.watch-life),.sea-hub .live-match :is(.live-header,.live-orders section,.map-switch,.lane-status) {
+ color:#fff9f0;background:var(--deck-glass);border:1px solid #e3f6ff42;box-shadow:var(--deck-shadow);
+ -webkit-backdrop-filter:saturate(140%) blur(22px);backdrop-filter:saturate(140%) blur(22px);border-radius:24px;
+}
+.sea-hub .trials .trial-bar :is(button,select) {min-height:44px;padding:0 14px;display:flex;justify-content:center;align-items:center;font:550 14px var(--font-ui);white-space:nowrap;gap:3px}
+.sea-hub .trials .trial-bar button:not(:first-child) {width:44px;flex:0 0 44px;padding:0;border-radius:50%}
+.sea-hub .trials .trial-bar button:first-child {padding-left:8px}
+.sea-hub .trial-bar select {max-width:164px;text-overflow:ellipsis}
+.sea-hub .opening .sea-music[aria-pressed=true] {background:#ffcf92;color:#051623}
+.sea-hub .trial-weather,.sea-hub .trial-layers {display:flex;padding:4px;bottom:22px;gap:2px;border-radius:27px}
+.sea-hub .trial-layers button,.sea-hub .trial-weather button {display:flex;gap:7px;align-items:center;justify-content:center;font-size:14px;letter-spacing:0;font-weight:530;text-transform:capitalize;border-radius:20px;min-height:42px;padding-inline:14px}
+.sea-hub .trial-weather svg {width:18px!important}
+.sea-hub .trials :is(.trial-weather,.trial-layers) button[aria-pressed=true] {background:#d6eafa36;box-shadow:inset 0 1px 1px #fff6,0 1px 6px #04132017}
+.sea-hub .trials :is(.trial-weather,.trial-layers) button[aria-pressed=true] svg {color:#ffda97}
+.sea-hub .course-strip,.sea-hub .trial-readout,.sea-hub .watch-life {position:absolute;z-index:11;top:20px;font-variant-numeric:tabular-nums}
+.sea-hub .trials .course-strip {left:50%;transform:translateX(-50%);width:286px;height:44px;pointer-events:none;display:grid;place-items:center;border-radius:18px}
+.sea-hub .opening .trials .course-strip svg {position:absolute;width:100%;height:100%;stroke-width:1;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.sea-hub .course-strip text {fill:#fff;stroke:none;font:540 11px var(--font-data)}
+.sea-hub .course-strip strong {position:relative;z-index:1;color:#ffdc9b;letter-spacing:.04em;font:600 16px/32px var(--font-data);background:#061926;padding-inline:6px;border-radius:10px;box-shadow:inset 0 0 0 1px #ffda9952}
+.sea-hub .course-strip strong::after {content:"";position:absolute;top:-5px;left:calc(50% - 5px);width:0;border:5px solid transparent;border-top-color:#ffda99}
+.sea-hub .trial-readout {right:20px;display:flex;align-items:center;gap:0;padding:0 6px;min-height:44px;pointer-events:none}
+.sea-hub .trial-readout span {display:flex;align-items:center;gap:6px;min-height:20px;color:#e9f6fe;font:530 13px var(--font-ui);padding-inline:12px}
+.sea-hub .trial-readout span+span {border-left:1px solid #fff3}
+.sea-hub .opening .trials .watch-life {right:20px;top:74px;display:flex;align-items:center;gap:7px;text-transform:capitalize;padding:0 15px;font-size:14px}
+.sea-hub .trials.quiet :is(.trial-nav,.trial-weather,.trial-bar > :not(:last-child)) {display:none!important}
+.sea-hub .trials :is(.trial-bar button,.trial-layers button,.trial-weather button,.watch-life):active {transform:scale(.96)}
+@media(max-width:1160px) {
+ .sea-hub .trials .course-strip {width:224px;left:56%}
+ .sea-hub .trial-readout span:nth-child(3) {display:none}
+ .sea-hub .trial-weather button,.sea-hub .trial-layers button {font-size:13px;padding-inline:10px}
+}
+@media(max-width:997px) {
+ .sea-hub .trials .course-strip {left:50%;top:76px;height:39px}
+ .sea-hub .trial-weather button,.sea-hub .trial-layers button {padding-inline:8px}
+ .sea-hub .trial-readout {right:12px}
+ .sea-hub .opening .trials .watch-life {right:12px}
+}
+@media(max-width:870px) {
+ .sea-hub .trial-bar,.sea-hub .trial-readout {left:12px;top:12px}
+ .sea-hub .trial-readout {left:auto}
+ .sea-hub .trial-weather,.sea-hub .trial-layers {width:min(470px,96vw);bottom:12px}
+ .sea-hub .trial-weather {bottom:72px}
+ .sea-hub .trial-weather button,.sea-hub .trial-layers button {padding-inline:3px;font-size:13px;gap:4px}
+}
+@media(max-width:675px) {
+ .sea-hub .trial-readout {display:none}
+ .sea-hub .trial-bar {left:10px;right:10px}
+ .sea-hub .trials .trial-bar button:first-child {padding:0;width:44px;flex:0 0 44px}
+ .sea-hub .trials .trial-bar button:first-child span,.sea-hub .trial-weather button svg {display:none}
+ .sea-hub .trials .trial-bar select {flex:1;max-width:none;padding-inline:9px;min-width:0}
+ .sea-hub .trials .course-strip {left:12px;transform:none;top:66px;width:min(51vw,213px);height:38px}
+ .sea-hub .opening .trials .watch-life {top:64px;font-size:13px;padding-inline:13px}
+}
+@media(max-height:510px) and (orientation:landscape) {
+ .sea-hub .trial-weather,.sea-hub .trial-layers {bottom:8px;width:auto;transform:none}
+ .sea-hub .trial-weather {left:8px}
+ .sea-hub .trial-layers {left:auto;right:8px}
+ .sea-hub .trial-weather button,.sea-hub .trial-layers button {padding-inline:6px;font-size:12px}
+ .sea-hub .trial-weather svg,.sea-hub .trials .course-strip {display:none}
+}
+/* Live fleet contest */
+.live-match {position:absolute;inset:0;background:#071925;isolation:isolate;overflow:hidden}
+.live-scene {position:absolute;inset:0}
+.live-scene .battlefield-canvas {inset:0;--battlefield-safe-left:0px;--battlefield-safe-right:0px;pointer-events:none}
+.live-scene .battlefield-canvas > :is(details,button,.sky-readout) {display:none!important}
+.live-match [data-side="0"] {--team:#88e6ff}
+.live-match [data-side="1"] {--team:#ffca85}
+.live-match [data-side="tie"] {--team:#e0e8eb}
+.live-header,.live-center,.live-orders {position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(680px,96%)}
+.live-header {top:18px;padding:6px 10px}
+.live-header>b,.lane-status b,.live-orders header strong {color:var(--team)}
+.live-header>b {display:flex;gap:10px;align-items:center;font-size:17px}
+.live-header strong {font:650 24px var(--font-ui);letter-spacing:-.03em}
+.live-clock {display:grid;text-align:center}
+.live-clock small,.live-orders span small {color:#c5d7df;font-weight:500;font-size:12px}
+.live-header button {width:44px;display:grid;place-items:center;border-radius:50%;background:#ffffff14}
+.live-center {top:98px;justify-content:center;width:min(560px,94%);align-items:flex-start}
+.sea-hub .live-center .map-switch {display:flex;align-items:center;gap:7px;padding:10px 15px;min-height:56px}
+.lane-status {flex:1;display:grid;grid-template-columns:repeat(3,1fr);padding:10px 8px}
+.lane-status>div {display:grid;gap:2px;text-align:center}
+.lane-status>div+div {border-left:1px solid #ffffff22}
+.lane-status em {font-style:normal;color:var(--brass)}
+.lane-status svg {grid-column:1/-1;width:100%;max-height:21vh}
+.live-orders {bottom:20px;justify-content:center;gap:14px;width:min(780px,96%)}
+.live-orders section {flex:1;max-width:380px;padding:13px}
+.live-orders header {display:flex;align-items:center;justify-content:space-between;padding:1px 6px 8px}
+.live-orders header span {color:#f8e4c3}
+.order-line {display:grid;gap:4px;grid-template-columns:1.4fr repeat(3,1fr);margin-top:4px;align-items:center}
+.order-line span {display:grid;gap:3px;padding-left:6px}
+.order-line kbd {font:500 11px var(--font-ui);border:1px solid currentColor;opacity:.65;border-radius:4px;margin-left:7px;padding:1px 4px}
+.sea-hub .live-match .order-line button {border-radius:13px;background:#9aaab429;font-weight:600;touch-action:manipulation}
+.sea-hub .opening .live-match .order-line button[aria-pressed=true] {background:var(--team);color:#081a27}
+.live-cover {position:absolute;inset:0;background:#0415256e;display:grid;place-items:center;padding:15px;z-index:3}
+.live-cover .match-sheet {text-align:center}
+@media(pointer:coarse),(max-width:690px){.order-line kbd {display:none}}
+@media(max-width:560px) {
+ .live-header {top:9px;gap:2px;padding:4px}
+ .live-header>b {display:grid;font-size:13px;text-align:center;gap:0}
+ .live-header>b strong {grid-row:1}
+ .live-center {top:78px;gap:5px;font-size:12px}
+ .sea-hub .live-center .map-switch {font-size:0;gap:0}
+ .live-orders {gap:5px;bottom:9px;width:98%}
+ .live-orders section {min-width:0;padding:7px}
+ .live-orders header {display:grid;gap:2px;padding:4px;font-size:13px}
+ .order-line {grid-template-columns:repeat(3,1fr);gap:2px}
+ .order-line span {display:flex;justify-content:space-between;align-items:center;font-size:12px;grid-column:1/-1}
+ .order-line span small {font-size:10px}
+ .live-match .live-scene {bottom:140px}
+}
+@media(max-height:530px){
+ .live-header {top:3px}
+ .live-center {top:68px}
+ .live-orders {bottom:5px}
+ .sea-hub .live-orders section {padding:6px 10px}
+ .sea-hub .live-orders button {min-height:36px}
+ .live-orders header {padding:0}
+ .live-center:has(.chart-open) {z-index:3}
+}
+.sea-hub .live-scene {isolation:isolate;z-index:0}
+.sea-hub :is(.live-header,.live-orders,.live-center) {z-index:1}
+.sea-hub .live-cover {z-index:6}
+.sea-hub .trials .trial-bar .bridge-picker {position:relative;display:flex;align-items:center;min-width:0}
+.sea-hub .trials .trial-bar .bridge-picker select {appearance:none;-webkit-appearance:none;display:block;min-height:44px;height:44px;max-width:172px;padding:0 31px 0 16px;border-radius:24px}
+.sea-hub .trials .trial-bar .bridge-picker svg {pointer-events:none;position:absolute;width:16px;right:11px}
+.sea-hub .trials .trial-nav {pointer-events:auto}
+.sea-hub .trials .trial-nav .watch-life {pointer-events:auto}
+.sea-hub .opening .trials .trial-bar>button:hover,.sea-hub .opening .trials .watch-life:hover {background-color:#1e4356}
+@media(max-width:675px){
+ .sea-hub .trials .trial-bar .bridge-picker {flex:1}
+ .sea-hub .trials .trial-bar .bridge-picker select {width:100%;max-width:none;font-size:15px}
+}
+@media(max-width:370px){
+ .sea-hub .trials .trial-bar {gap:3px}
+ .sea-hub .trials .trial-bar .bridge-picker select {padding-left:10px}
+}
+
+.sea-hub .live-match .lane-status.chart-open>svg {width:100%;height:auto;stroke:none;fill:none;max-height:min(120px,16vh)}
+.sea-hub .live-match .lane-status.chart-open>svg text {font:600 11px var(--font-ui)}
+.sea-hub .live-match .map-switch[aria-pressed=true] {background:#113449;color:#ffe7bb}
+@media(max-width:470px){
+ .sea-hub .opening .title-actions button {gap:6px}
+ .sea-hub .trial-layers button,.sea-hub .trial-weather button {font-size:12px}
+}
+@media(max-height:360px) and (orientation:landscape) {
+ .sea-hub .trials .trial-weather,.sea-hub .trials .trial-layers{gap:0}
+ .sea-hub .trials .trial-layers button,.sea-hub .trials .trial-weather button {padding-inline:4px;font-size:11px}
+ .sea-hub .live-center {top:63px}
+ .sea-hub .live-header {padding-block:3px}
+ .sea-hub .live-orders {bottom:2px}
+ .sea-hub .live-orders header {display:none}
+}

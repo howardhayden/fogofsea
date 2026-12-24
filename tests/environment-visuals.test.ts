@@ -263,7 +263,10 @@ test("independent aurora engine builds bounded domain-warped five-veil spline cu
     const material = curtain.material as THREE.ShaderMaterial;
     const bounds = curtain.geometry.boundingBox;
     assert.ok(bounds);
-    assert.equal(curtain.geometry.index, null);
+    const indices = curtain.geometry.getIndex();
+    assert.ok(indices?.array instanceof Uint16Array);
+    assert.equal(indices.count, AURORA_ENGINE_LIMITS.maxTriangles * 3 / AURORA_ENGINE_LIMITS.maxCurtains);
+    assert.ok(positions.count < indices.count * .35);
     assert.equal(curtain.geometry.name, "fastnoise-domain-warp-spline-veils");
     assert.ok(bounds.max.z - bounds.min.z > band.curvature * 1.25, "winding centerlines and veil offsets must create genuine depth");
     assert.ok(bounds.max.y - bounds.min.y > 3.2, "the curtain must span meaningful elevation without becoming a tall slab");
@@ -294,10 +297,37 @@ test("independent aurora engine builds bounded domain-warped five-veil spline cu
     assert.deepEqual(new Set(Array.from({ length: veilIndex.count }, (_, vertex) => veilIndex.getX(vertex))), new Set([0, 1, 2, 3, 4]));
     assert.equal(curtain.userData.veilCount, AURORA_ENGINE_LIMITS.veilCount);
     assert.ok(new Set(Array.from({ length: facetShade.count }, (_, vertex) => facetShade.getX(vertex).toFixed(3))).size >= 8);
-    for (let triangle = 0; triangle < positions.count / 3; triangle++) {
-      assert.equal(facetShade.getX(triangle * 3), facetShade.getX(triangle * 3 + 1));
-      assert.equal(facetShade.getX(triangle * 3), facetShade.getX(triangle * 3 + 2));
+    assert.match(material.vertexShader, /flat varying float vFacetShade/);
+    assert.match(material.fragmentShader, /flat varying float vFacetShade/);
+    // Expand each indexed triangle and check the exact original corner
+    // sequence, including shared edges of the alternating diagonals.
+    const {horizontalSegments: cols, verticalSegments: rows, veilCount} = AURORA_ENGINE_LIMITS;
+    let cursor = 0;
+    for (let veil = 0; veil < veilCount; veil++) {
+      for (let col = 0; col < cols; col++) {
+        for (let row = 0; row < rows; row++) {
+          const corners = (col + row + veil) % 2 ? [0,1,3,0,3,2] : [0,1,2,1,3,2];
+          for (const corner of corners) {
+            const vertex = indices.getX(cursor);
+            const x = col + (corner >> 1), y = row + (corner & 1);
+            assert.equal(veilIndex.getX(vertex), veil);
+            assert.equal(uvs.getX(vertex), Math.fround(x / cols));
+            assert.equal(uvs.getY(vertex), Math.fround(y / rows));
+            const original = (veil * (cols + 1) + x) * (rows + 1) + y;
+            assert.equal(positions.getX(vertex), positions.getX(original));
+            assert.equal(positions.getY(vertex), positions.getY(original));
+            assert.equal(positions.getZ(vertex), positions.getZ(original));
+            if (cursor % 3 === 2) {
+              const triangle = (cursor - 2) / 3;
+              const shade = .976 + ((triangle * 17 + band.layer * 23) % 9) / 8 * .024;
+              assert.equal(facetShade.getX(vertex), Math.fround(shade));
+            }
+            cursor++;
+          }
+        }
+      }
     }
+    assert.equal(cursor, indices.count);
     assert.equal(material.depthTest, true);
     assert.equal(material.depthWrite, false);
     assert.equal(material.fog, true);
@@ -343,7 +373,7 @@ test("independent aurora engine builds bounded domain-warped five-veil spline cu
     assert.equal(curtain.userData.layer, band.layer);
     assert.equal(curtain.userData.hemisphere, plan.hemisphere);
     totalVertices += positions.count;
-    totalTriangles += positions.count / 3;
+    totalTriangles += indices.count / 3;
     curtain.geometry.dispose();
     material.dispose();
   });

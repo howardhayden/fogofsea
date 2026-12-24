@@ -17,6 +17,7 @@ test("close-zoom empty-work rejection preserves the exact unoptimized glow pixel
     expect(record.status).toBe("sampled-radial-native-color");
     expect(record.sources).toBe(1);
     expect(record.error).toBe(0);
+    expect(record.litChannels).toBeGreaterThan(0);
     expect(record.changedChannels).toBe(0);
     expect(record.maximumDifference).toBe(0);
   }

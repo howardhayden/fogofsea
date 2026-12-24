@@ -25,12 +25,13 @@ test("static shell and host headers enforce the browser privacy boundary", async
   assert.match(policy, /connect-src 'none'/i);
   assert.match(policy, /frame-src 'none'/i);
   assert.match(policy, /object-src 'none'/i);
-  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/i);
+  assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/i);
+  assert.doesNotMatch(policy, /unsafe-inline|'unsafe-eval'/i);
   assert.match(headers, /Referrer-Policy: no-referrer/i);
   assert.match(headers, /camera=\(\).*microphone=\(\).*geolocation=\(\).*payment=\(\)/i);
   assert.match(index, /app\/main\.tsx/);
   assert.match(entry, /createRoot/);
-  assert.match(packageSource, /"build": "vite build"/);
+  assert.match(packageSource, /"build": "npm run rust:check && vite build"/);
   assert.doesNotMatch(page, /className="independence-banner"/i);
   assert.doesNotMatch(page, /no account · no trackers|Session-only play · TXT export available/i);
   assert.match(page, /saveFailed \? <div className="save-indicator error" role="alert"/i);
@@ -242,10 +243,12 @@ test("visualization uses five rotatable views and fixed fictional environment da
   assert.match(viewModel, /minAzimuthAngle|VIEW_CONFIG|subsurface/s);
   assert.match(battlefield, /getCelestialState\(scenarioDate, time, observerLatitude, observerLongitude\)/);
   assert.match(battlefield, /document\.hidden/);
-  // Preserve the 30 Hz contract through the phase-preserving scheduler.
-  assert.match(battlefield, /import \{ advanceRenderDeadline \} from "\.\/visualPerformance"/);
-  assert.match(battlefield, /nextFrameAt = advanceRenderDeadline\(nextFrameAt, Math\.max\(frameAt, nextFrameAt\), 30\)/);
-  assert.match(battlefield, /if \(frameAt \+ 1 < nextFrameAt\) return/);
+  // Render from the browser compositor with no fixed 30 or 60 Hz throttle.
+  const clock = await read("../app/displayFrames.ts");
+  assert.match(clock, /requestAnimationFrame\(tick\)/);
+  assert.match(clock, /clientWaitSync\(older, 0, 0\)/);
+  assert.match(battlefield, /displayFrames\(renderFrame\)/);
+  assert.doesNotMatch(battlefield, /advanceRenderDeadline|nextFrameAt/);
   // Environmental schools now share a bounded phase sampler instead of
   // keeping independent circular-route coordinates in the React component.
   assert.match(battlefield, /updateSeaLife\(seaCreatures, elapsed, reducedMotion\)/);

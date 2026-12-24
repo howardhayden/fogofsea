@@ -1,6 +1,10 @@
+import { framePose, type FramePose, type Coordinates } from "./framePose";
 import { AIRCRAFT, PLATFORMS } from "./catalog";
+import { tryFleetClearance } from "./fleetClearance";
 import { stableSeed } from "./viewModel";
 import { FIXED_WING_PATROL_RATE, FORMATION_GROUP_ADVANCE, formationMotionProfile } from "./propulsion";
+import { createTrialDrill, drillScratch, rehearseTrialDrill, sampleTrialDrill, type DrillCue, type EnsembleDrill, type TrialDrill } from "./trialDrills";
+export { TRIAL_DRILLS, type TrialDrill } from "./trialDrills";
 
 export type FormationPosition = readonly [number, number, number];
 export type FormationDomain = "surface" | "subsurface" | "air";
@@ -11,6 +15,7 @@ export type FormationUnit = {
   ordinal: number;
   domain: FormationDomain;
   role: FormationRole;
+  drill?: EnsembleDrill;
   position: FormationPosition;
   heading: number;
   visualScale: number;
@@ -117,7 +122,7 @@ function nearestClearanceScale(node: ClearanceNode | null, member: FormationUnit
   return scale;
 }
 
-function fitFormationClearance(units: FormationUnit[]) {
+export function fitPortableFormationClearance(units: FormationUnit[]) {
   if (units.length <= 64) {
     // Small ordinary rosters are cheaper without building an index.
     for (let a = 0; a < units.length; a++) for (let b = a + 1; b < units.length; b++) {
@@ -155,7 +160,7 @@ function fitFormationClearance(units: FormationUnit[]) {
  * Every selected catalog instance is represented. This changes no game state,
  * aircraft-host allocation, operational readiness, or real-world doctrine.
  */
-export function createFormationPlan(fleet: Readonly<Record<string, number>>, airWing: Readonly<Record<string, number>>): FormationUnit[] {
+export function createFormationPlan(fleet: Readonly<Record<string, number>>, airWing: Readonly<Record<string, number>>, drill: TrialDrill = "solo"): FormationUnit[] {
   const core: FormationUnit[] = [];
   const screen: FormationUnit[] = [];
   const subsurface: FormationUnit[] = [];
@@ -185,9 +190,10 @@ export function createFormationPlan(fleet: Readonly<Record<string, number>>, air
   placeAir(rotary, 1.8, 6.7, 3.65, 0.6);
   placeAir(fixedWing, 3.2, 9.2, 6.45, 1.4);
   const units = [...core, ...screen, ...subsurface, ...rotary, ...fixedWing];
+  if (drill !== "solo") return createTrialDrill(units, drill);
   // Fit the actual model envelopes to available space. Dense selections become
   // smaller; no selected unit disappears and no two target envelopes overlap.
-  fitFormationClearance(units);
+  if (!tryFleetClearance(units)) fitPortableFormationClearance(units);
   units.forEach((member) => { member.clearanceRadius *= member.visualScale; });
   return units;
 }
@@ -203,6 +209,7 @@ export type FormationSample = {
   speed: number;
   moving: boolean;
   motionStrength: number;
+  advance?: number;
 };
 export type FormationTransition = {
   target: FormationUnit;
@@ -211,14 +218,25 @@ export type FormationTransition = {
   duration: number;
   bend: FormationPosition;
   frozen?: boolean;
+  cue?: DrillCue;
   patrolOrigin?: number;
   localFrom?: { position: FormationPosition; velocity: FormationPosition };
   polar?: { fromAngle: number; toAngle: number; fromRadius: number; toRadius: number; angularVelocity: number; radialVelocity: number };
 };
 export type FormationMotionState = Map<string, FormationTransition>;
 
+// Settled ships and hovering aircraft usually account for the whole fleet.
+// Their display pose is immutable. Keep it only for the target's lifetime.
+const stationary = new WeakMap<FormationUnit, FormationSample>();
+const still: FormationPosition = Object.freeze([0, 0, 0]);
 function settledSample(target: FormationUnit): FormationSample {
-  return { position: target.position, velocity: [0, 0, 0], heading: target.heading, bank: 0, pitch: 0, visualScale: target.visualScale, speed: 0, moving: false, motionStrength: 0 };
+  const cached = stationary.get(target);
+  if (cached && cached.position === target.position && cached.heading === target.heading &&
+      cached.visualScale === target.visualScale) return cached;
+  const pose = Object.freeze({ position: target.position, velocity: still, heading: target.heading,
+    bank: 0, pitch: 0, visualScale: target.visualScale, speed: 0, moving: false, motionStrength: 0 });
+  stationary.set(target, pose);
+  return pose;
 }
 
 function angleToward(from: number, to: number, amount: number) {
@@ -238,22 +256,57 @@ function rotate(position: FormationPosition, angle: number): FormationPosition {
 
 /** Quintic arrival has no acceleration step at departure/arrival. Initial
  * velocity is retained when a selection interrupts a maneuver. */
-function axisMotion(start: number, velocity: number, end: number, duration: number, t: number, bend: number) {
+function axisMotion(start: number, velocity: number, end: number, duration: number, t: number, bend: number,
+  axis: number, pos: number[], vel: number[], acc: number[]) {
   const d = end - start; const v = velocity * duration;
   const a = 10 * d - 6 * v; const b = -15 * d + 8 * v; const c = 6 * d - 3 * v;
   const bow = 64 * t ** 3 * (1 - t) ** 3;
   const dBow = 192 * t ** 2 - 768 * t ** 3 + 960 * t ** 4 - 384 * t ** 5;
   const ddBow = 384 * t - 2304 * t ** 2 + 3840 * t ** 3 - 1920 * t ** 4;
-  return [start + v * t + a * t ** 3 + b * t ** 4 + c * t ** 5 + bow * bend,
-    (v + 3 * a * t ** 2 + 4 * b * t ** 3 + 5 * c * t ** 4 + dBow * bend) / duration,
-    (6 * a * t + 12 * b * t ** 2 + 20 * c * t ** 3 + ddBow * bend) / duration ** 2];
+  pos[axis] = start + v * t + a * t ** 3 + b * t ** 4 + c * t ** 5 + bow * bend;
+  vel[axis] = (v + 3 * a * t ** 2 + 4 * b * t ** 3 + 5 * c * t ** 4 + dBow * bend) / duration;
+  acc[axis] = (6 * a * t + 12 * b * t ** 2 + 20 * c * t ** 3 + ddBow * bend) / duration ** 2;
+}
+
+/** A renderer owns one sampler per unit. The same tuple and object are
+ * overwritten every frame, including on deck or in the live viewer. This
+ * never mutates the patrol coordinates or snapshots retained for retargeting. */
+export function createFormationSampler(transition: FormationTransition) {
+  const out=framePose();
+  const acceleration: Coordinates=[0,0,0];
+  const drill=transition.target.drill ? drillScratch() : undefined;
+  return (seconds:number, reducedMotion:boolean, heave=0): FramePose => {
+    const sample=sampleMotion(transition,seconds,reducedMotion,out,acceleration,drill);
+    if(sample!==out) {
+      for(let i=0;i<3;i++){
+        out.position[i]=sample.position[i];
+        out.velocity[i]=sample.velocity[i];
+      }
+      out.heading=sample.heading;
+      out.bank=sample.bank;
+      out.pitch=sample.pitch;
+      out.visualScale=sample.visualScale;
+      out.speed=sample.speed;
+      out.moving=sample.moving;
+      out.motionStrength=sample.motionStrength;
+      out.advance=sample.advance;
+    }
+    if(heave)out.position[1]+=heave;
+    return out;
+  };
 }
 
 /** Sample with one persistent presentation clock, including across scene rebuilds.
  * Coordinates are relative to the underway group, not absolute sea positions. */
 export function sampleFormationMotion(transition: FormationTransition, nowSeconds: number, reducedMotion = false): FormationSample {
+  return sampleMotion(transition,nowSeconds,reducedMotion);
+}
+
+function sampleMotion(transition: FormationTransition, nowSeconds: number, reducedMotion:boolean,
+    reuse?: FramePose, scratch?: Coordinates, drill?:ReturnType<typeof drillScratch>): FormationSample {
   const { target, from, duration, startedAt, bend } = transition;
   if (reducedMotion || transition.frozen) return settledSample(target);
+  if (target.drill) return sampleTrialDrill(transition, nowSeconds, reuse, drill);
   const fixedWing = target.role === "fixed-wing-screen";
   const active = duration > 0 && nowSeconds < startedAt + duration;
   if (!active && !fixedWing) return settledSample(target);
@@ -261,34 +314,52 @@ export function sampleFormationMotion(transition: FormationTransition, nowSecond
   if (active && nowSeconds <= startedAt) return from;
   const t = active ? Math.max(0, Math.min(1, (nowSeconds - startedAt) / duration)) : 1;
   const start = transition.localFrom ?? from;
-  let position = target.position;
-  let velocity: FormationPosition = [0, 0, 0];
-  let acceleration: FormationPosition = [0, 0, 0];
-  if (active) {
-    const axes = [0, 1, 2].map((axis) => axisMotion(start.position[axis], start.velocity[axis], target.position[axis], duration, t, bend[axis]));
-    position = axes.map((axis) => axis[0]) as unknown as FormationPosition;
-    velocity = axes.map((axis) => axis[1]) as unknown as FormationPosition;
-    acceleration = axes.map((axis) => axis[2]) as unknown as FormationPosition;
+  // Write directly to the returned coordinates. In a polar arrival X and Z
+  // carry the radius and angle until conversion. No discarded Cartesian fit.
+  const pose=reuse??framePose();
+  const {position,velocity}=pose;
+  const acceleration=scratch??[0,0,0];
+  if (!active) {
+    for(let i=0;i<3;i++){
+      position[i]=target.position[i];
+      velocity[i]=acceleration[i]=0;
+    }
+  } else {
     if (transition.polar) {
       const arc = transition.polar;
-      const [radius, radialVelocity, radialAcceleration] = axisMotion(arc.fromRadius, arc.radialVelocity, arc.toRadius, duration, t, 0);
-      const [angle, angularVelocity, angularAcceleration] = axisMotion(arc.fromAngle, arc.angularVelocity, arc.toAngle, duration, t, 0);
-      const c = Math.cos(angle); const s = Math.sin(angle);
-      position = [radius * c, position[1], radius * s];
-      velocity = [radialVelocity * c - radius * s * angularVelocity, velocity[1], radialVelocity * s + radius * c * angularVelocity];
-      acceleration = [(radialAcceleration - radius * angularVelocity ** 2) * c - (2 * radialVelocity * angularVelocity + radius * angularAcceleration) * s,
-        acceleration[1], (radialAcceleration - radius * angularVelocity ** 2) * s + (2 * radialVelocity * angularVelocity + radius * angularAcceleration) * c];
+      axisMotion(arc.fromRadius,arc.radialVelocity,arc.toRadius,duration,t,0,0,position,velocity,acceleration);
+      axisMotion(start.position[1],start.velocity[1],target.position[1],duration,t,bend[1],1,position,velocity,acceleration);
+      axisMotion(arc.fromAngle,arc.angularVelocity,arc.toAngle,duration,t,0,2,position,velocity,acceleration);
+      const radius=position[0], radialVelocity=velocity[0], angularVelocity=velocity[2];
+      const c=Math.cos(position[2]), s=Math.sin(position[2]);
+      const radial=acceleration[0]-radius*angularVelocity**2;
+      const tangent=2*radialVelocity*angularVelocity+radius*acceleration[2];
+      position[0]=radius*c;
+      position[2]=radius*s;
+      velocity[0]=radialVelocity*c-radius*s*angularVelocity;
+      velocity[2]=radialVelocity*s+radius*c*angularVelocity;
+      acceleration[0]=radial*c-tangent*s;
+      acceleration[2]=radial*s+tangent*c;
+    } else {
+      for(let i=0;i<3;i++) axisMotion(start.position[i],start.velocity[i],target.position[i],duration,t,bend[i],i,position,velocity,acceleration);
     }
   }
   if (fixedWing) {
     const w = FIXED_WING_PATROL_RATE;
     const phase = (nowSeconds - (transition.patrolOrigin ?? 0)) * w;
-    acceleration = rotate([acceleration[0] - 2 * w * velocity[2] - w ** 2 * position[0], acceleration[1], acceleration[2] + 2 * w * velocity[0] - w ** 2 * position[2]], phase);
-    velocity = rotate([velocity[0] - w * position[2], velocity[1], velocity[2] + w * position[0]], phase);
-    position = rotate(position, phase);
+    const c=Math.cos(phase), s=Math.sin(phase);
+    const x=position[0], z=position[2];
+    const ax=acceleration[0]-2*w*velocity[2]-w**2*x, az=acceleration[2]+2*w*velocity[0]-w**2*z;
+    const vx=velocity[0]-w*z, vz=velocity[2]+w*x;
+    acceleration[0]=ax*c-az*s;
+    acceleration[2]=ax*s+az*c;
+    velocity[0]=vx*c-vz*s;
+    velocity[2]=vx*s+vz*c;
+    position[0]=x*c-z*s;
+    position[2]=x*s+z*c;
   }
   const profile = formationMotionProfile(target.type);
-  const speed = Math.hypot(...velocity);
+  const speed = Math.hypot(velocity[0],velocity[1],velocity[2]);
   const horizontalSpeed = Math.hypot(velocity[0], velocity[2]);
   let heading: number; let bank = 0; let pitch = 0;
   if (target.domain !== "air") {
@@ -325,9 +396,15 @@ export function sampleFormationMotion(transition: FormationTransition, nowSecond
     bank = from.bank + (bank - from.bank) * release;
     pitch = from.pitch + (pitch - from.pitch) * release;
   }
-  return { position, velocity, heading, bank, pitch,
-    visualScale: from.visualScale + (target.visualScale - from.visualScale) * smoothstep(t),
-    speed, moving: active || fixedWing, motionStrength: Math.min(1, speed / profile.relativeSpeed) };
+  pose.heading=heading;
+  pose.bank=bank;
+  pose.pitch=pitch;
+  pose.visualScale=from.visualScale+(target.visualScale-from.visualScale)*smoothstep(t);
+  pose.speed=speed;
+  pose.moving=active||fixedWing;
+  pose.motionStrength=Math.min(1,speed/profile.relativeSpeed);
+  if(reuse)pose.advance=undefined;
+  return pose;
 }
 
 /**
@@ -337,6 +414,8 @@ export function sampleFormationMotion(transition: FormationTransition, nowSecond
  * neighbors make room.
  */
 export function reconcileFormationMotion(previous: FormationMotionState | undefined, units: readonly FormationUnit[], nowSeconds: number, reducedMotion = false): FormationMotionState {
+  if (units[0]?.drill) return rehearseTrialDrill(previous, units, nowSeconds, reducedMotion);
+  if (previous?.values().next().value?.target.drill) previous = undefined;
   const next: FormationMotionState = new Map();
   const patrolOrigin = [...(previous?.values() ?? [])].find((transition) => transition.target.role === "fixed-wing-screen" && !transition.frozen)?.patrolOrigin ?? nowSeconds;
   const occupied = units.flatMap((target) => {

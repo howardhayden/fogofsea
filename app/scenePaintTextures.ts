@@ -49,6 +49,17 @@ export class ScenePaintTextures {
     material.addEventListener("dispose", cancel);
   }
 
+  // A decoded image can still cost a full upload and mip pyramid on
+  // first use. Initialize one texture per step, reusing Three's version
+  // checks when another scene has already used the map.
+  *upload(renderer:THREE.WebGLRenderer) {
+    for (const paint of this.entries.values()) {
+      if (!paint.loaded) continue;
+      renderer.initTexture(paint.texture);
+      yield;
+    }
+  }
+
   dispose() {
     for (const { texture, waiting } of this.entries.values()) {
       for (const notify of waiting) notify(null);

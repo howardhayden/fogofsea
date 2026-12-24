@@ -21,6 +21,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Cache the compiled engine independently of the campaign and HUD.
+          if (id.endsWith("/app/webAssemblyBytes.ts")) return "sea-wasm";
+          if (id.endsWith("/app/wildlifeAvatar.ts")) return "wildlife";
           if (id.includes("/node_modules/three/")) return "three-renderer";
           if (id.includes("/node_modules/astronomy-engine/")) return "sky-model";
           if (id.includes("/node_modules/react/") || id.includes("/node_modules/react-dom/")) return "interface-runtime";

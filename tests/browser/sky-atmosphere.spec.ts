@@ -103,7 +103,7 @@ test("the real sky path renders every time and theme without shader failures", a
 });
 
 test("the star-attached atmosphere renders across the horizon and zenith with a strike group", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(process.env.CI ? 360_000 : 180_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -124,17 +124,21 @@ test("the star-attached atmosphere renders across the horizon and zenith with a 
   };
   const orbitTo = async (heading: number, elevation: number) => {
     await plot.focus();
-    for (let step = 0; step < 30; step++) {
-      const pose = await readPose();
-      const difference = ((heading - pose.heading + 540) % 360) - 180;
-      if (Math.abs(difference) <= 3) break;
-      await page.keyboard.press(difference > 0 ? "ArrowLeft" : "ArrowRight");
-    }
-    for (let step = 0; step < 30; step++) {
-      const pose = await readPose();
-      if (Math.abs(elevation - pose.elevation) <= 2) break;
-      await page.keyboard.press(elevation > pose.elevation ? "ArrowDown" : "ArrowUp");
-    }
+    // Send each axis as a burst of ordinary keydown events. Keep the
+    // camera's own step sizes and check the actual reported pose below.
+    // This avoids a software render and a driver round trip per keystroke.
+    const start = await readPose();
+    const yaw = ((heading - start.heading + 540) % 360) - 180;
+    const pitch = elevation - start.elevation;
+    await plot.evaluate((el, {yaw, pitch}) => {
+      const rotate = (key: string, count: number) => {
+        for (let i = 0; i < count; i++) {
+          el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        }
+      };
+      rotate(yaw > 0 ? "ArrowLeft" : "ArrowRight", Math.round(Math.abs(yaw) * Math.PI / 180 / 0.12));
+      rotate(pitch > 0 ? "ArrowDown" : "ArrowUp", Math.round(Math.abs(pitch) * Math.PI / 180 / 0.08));
+    }, {yaw, pitch});
     const pose = await readPose();
     expect(Math.abs(((heading - pose.heading + 540) % 360) - 180)).toBeLessThanOrEqual(3);
     expect(Math.abs(elevation - pose.elevation)).toBeLessThanOrEqual(2);

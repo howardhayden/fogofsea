@@ -1159,7 +1159,9 @@ test("tactical disclosures are closed by default, keyboard operable, and single-
   expect((await subsurfaceSummary.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await subsurfaceSummary.press("Enter");
   await expect(page.locator(".environment-readout-details")).toBeVisible();
-  await expect(page.locator(".environment-readout-details")).toContainText(/VAGUE FORMS/);
+  await expect(subsurfaceData).toContainText(/\d+ schools · \d+ fish · \d+ foragers · \d+ larger animals/);
+  await expect(subsurfaceData).toContainText("wildlife is non-tactical scenery");
+  await expect(subsurfaceData.getByRole("combobox", {name:"Explore seafloor"})).toBeVisible();
   await expect(page.locator("body")).not.toContainText("climate and fictional region generated");
   await expect(page.locator("body")).not.toContainText("decorative silhouettes are not classified tactical contacts");
 
@@ -1173,6 +1175,8 @@ test("tactical disclosures are closed by default, keyboard operable, and single-
 });
 
 test("compact HUD accordion presents one closable information surface at a time", async ({ page }, testInfo) => {
+  // This test starts multiple full-resolution WebGL sessions in sequence.
+  test.setTimeout(120_000);
   desktopOnly(testInfo.project.name);
   // Freeze the independently animated sky/water before comparing the clear
   // corridor. Any remaining pixel change then comes from the HUD itself.
@@ -1353,6 +1357,8 @@ test("compact HUD accordion presents one closable information surface at a time"
 });
 
 test("celestial recap is compact by default and remains user-toggleable at supplied viewports", async ({ page }, testInfo) => {
+  // This test starts multiple full-resolution WebGL sessions in sequence.
+  test.setTimeout(120_000);
   desktopOnly(testInfo.project.name);
 
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {
@@ -1564,6 +1570,7 @@ test("force and command phases keep celestial recap opt-in and clear of current 
 });
 
 test("below-horizon direction is integrated into one toggleable celestial surface", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   desktopOnly(testInfo.project.name);
 
   for (const viewport of [{ width: 2048, height: 1089 }, screenshotViewports.desktop, screenshotViewports.portrait, { width: 320, height: 800 }]) {

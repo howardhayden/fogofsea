@@ -48,7 +48,7 @@ export const DREAM_GLOW_TAPS = createGlowTaps();
 
 export function dreamGlowBreathing(elapsed: number, primaryPhase: number, secondaryPhase: number, reducedMotion: boolean): number {
   if (reducedMotion) return 1;
-  if (![elapsed, primaryPhase, secondaryPhase].every(Number.isFinite)) return 1;
+  if (!Number.isFinite(elapsed) || !Number.isFinite(primaryPhase) || !Number.isFinite(secondaryPhase)) return 1;
   const t = Math.max(0, elapsed);
   return 1 + 0.02 * Math.sin((t % DREAM_GLOW_MODEL.primaryPeriod) * Math.PI * 2 / DREAM_GLOW_MODEL.primaryPeriod + primaryPhase % (Math.PI * 2))
     + 0.01 * Math.sin((t % DREAM_GLOW_MODEL.secondaryPeriod) * Math.PI * 2 / DREAM_GLOW_MODEL.secondaryPeriod + secondaryPhase % (Math.PI * 2));
@@ -61,7 +61,7 @@ export function glowLuminanceShoulder(luminance: number): number {
 }
 
 export function projectedGlowReference(worldDiameter: number, viewDepth: number, projectionY: number, viewportHeight: number): number {
-  if (![worldDiameter, viewDepth, projectionY, viewportHeight].every((value) => Number.isFinite(value) && value > 0)) return 0;
+  if (!positive(worldDiameter) || !positive(viewDepth) || !positive(projectionY) || !positive(viewportHeight)) return 0;
   const projected = worldDiameter * projectionY * viewportHeight / (2 * viewDepth);
   return Number.isFinite(projected) ? projected : 0;
 }
@@ -70,35 +70,59 @@ function cross(origin: GlowPoint2, a: GlowPoint2, b: GlowPoint2): number {
   return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x);
 }
 
-/** Area of the projected canonical emitter bounds. The convex hull makes this
- * invariant to image-plane rotation while remaining sensitive to genuine
- * out-of-plane foreshortening. Points are deliberately not viewport-clipped.
- */
-export function projectedConvexHullArea(points: readonly GlowPoint2[]): number {
-  if (points.length < 3 || points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return 0;
-  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
-  const unique = sorted.filter((point, index) => index === 0 || point.x !== sorted[index - 1].x || point.y !== sorted[index - 1].y);
-  if (unique.length < 3) return 0;
-  const lower: GlowPoint2[] = [];
-  for (const point of unique) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
-    lower.push(point);
+const positive=(n:number)=>Number.isFinite(n) && n>0;
+const nonNegative=(n:number)=>Number.isFinite(n) && n>=0;
+const order=(a:GlowPoint2,b:GlowPoint2)=>a.x-b.x || a.y-b.y;
+
+/** Each renderer reuses one work area for all of its projected boxes. */
+export function glowHullScratch() {
+  return { sorted:[] as GlowPoint2[], hull:[] as GlowPoint2[] };
+}
+
+/** Area of the projected canonical emitter bounds. Keep a monotone chain
+ * of references to the original points. No temporary point copies, sorting
+ * closures, or concatenated arrays are needed for the eight box corners. */
+export function projectedConvexHullArea(points:readonly GlowPoint2[],work=glowHullScratch()):number {
+  if(points.length<3)return 0;
+  const {sorted,hull}=work;
+  const small=points.length<=16;
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    if(!Number.isFinite(p.x) || !Number.isFinite(p.y))return 0;
+    let j=i;
+    if(small)while(j>0 && order(p,sorted[j-1])<0){
+      sorted[j]=sorted[j-1]; j--;
+    }
+    sorted[j]=p;
   }
-  const upper: GlowPoint2[] = [];
-  for (let index = unique.length - 1; index >= 0; index--) {
-    const point = unique[index];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
-    upper.push(point);
+  if(!small){
+    sorted.length=points.length;
+    sorted.sort(order);
   }
-  const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
-  let doubledArea = 0;
-  for (let index = 0; index < hull.length; index++) {
-    const a = hull[index];
-    const b = hull[(index + 1) % hull.length];
-    doubledArea += a.x * b.y - a.y * b.x;
+  let count=0;
+  for(let i=0;i<points.length;i++){
+    const p=sorted[i];
+    if(count===0 || order(p,sorted[count-1])!==0)sorted[count++]=p;
   }
-  const area = Math.abs(doubledArea) * 0.5;
-  return Number.isFinite(area) ? area : 0;
+  if(count<3)return 0;
+  let n=0;
+  for(let i=0;i<count;i++){
+    const p=sorted[i];
+    while(n>=2 && cross(hull[n-2],hull[n-1],p)<=0)n--;
+    hull[n++]=p;
+  }
+  const lower=n;
+  for(let i=count-2;i>=0;i--){
+    const p=sorted[i];
+    while(n>lower && cross(hull[n-2],hull[n-1],p)<=0)n--;
+    hull[n++]=p;
+  }
+  let twice=0;
+  for(let i=1;i<n;i++){
+    const a=hull[i-1],b=hull[i];
+    twice+=a.x*b.y-a.y*b.x;
+  }
+  return Number.isFinite(twice)?Math.abs(twice)*.5:0;
 }
 
 /**
@@ -121,8 +145,8 @@ export function viewConditionedGlowReference(
   worldSizeZ: number,
   sphereDiameterWorld: number,
 ): number {
-  if (![sphereReference, projectedArea, sphereDiameterWorld].every((value) => Number.isFinite(value) && value > 0)) return 0;
-  if (![worldSizeX, worldSizeY, worldSizeZ].every((value) => Number.isFinite(value) && value >= 0)) return 0;
+  if (!positive(sphereReference) || !positive(projectedArea) || !positive(sphereDiameterWorld)) return 0;
+  if (!nonNegative(worldSizeX) || !nonNegative(worldSizeY) || !nonNegative(worldSizeZ)) return 0;
   const maximumFaceArea = Math.max(worldSizeX * worldSizeY, worldSizeX * worldSizeZ, worldSizeY * worldSizeZ);
   if (!Number.isFinite(maximumFaceArea) || maximumFaceArea <= 0) return 0;
   const areaReference = sphereDiameterWorld * Math.sqrt(projectedArea / maximumFaceArea);

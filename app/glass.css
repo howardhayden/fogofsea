@@ -1,0 +1,84 @@
+/* Separate glass controls leave a clear view through the header. The blur
+   lives on a sibling layer so popovers can still use the viewport. */
+.sea-hub {
+ --top-space:70px;
+ --deck-shadow:inset 0 1px 1px #fff6,inset 0 -1px .6px #cbe7fd39,0 5px 18px #03192c24;
+ --deck-glass:linear-gradient(150deg,#ffffff2b,#ffffff04 46%,#9fbfcd14),#0922379e;
+ --edge:linear-gradient(156deg,#ffffff20,transparent 46%,#94bcdb10);
+ --glass-blur:26px;--glass-saturation:159%;
+}
+.sea-hub.theme-dark {--glass-panel-mix:68%;--glass-highlight:#dbf1ff18;--glass-rim:#e2f4ff3b;--glass-shadow:#0411214d;--glass-blur:25px;--glass-saturation:157%;--muted:#dae8ee;--faint:#cddfe9}
+.sea-hub.theme-light {--glass-panel-mix:71%;--glass-highlight:#ffffff70;--glass-rim:#ffffff90;--glass-shadow:#142c4530}
+@media(min-width:761px) {
+ .app .workspace .battlefield-canvas>:is(.plot-data-readout,.sky-readout,.environment-readout,.mobile-plot-menu,.subject-controls) {margin-top:var(--top-space)}
+}
+@media(max-width:760px) {
+ .sea-hub {--top-space:58px}
+}
+/* In-place reading controls */
+@media (prefers-reduced-motion:no-preference) {
+ .sea-hub :is(.topbar,.mobile-gamebar,.mission-panel,.academy,.field-guide,.trials) :is(button,summary) {transition:background-color .2s,color .2s,scale .24s cubic-bezier(.23,.83,.28,1.3)}
+ .sea-hub :is(.topbar,.mobile-gamebar,.mission-panel,.academy,.field-guide,.trials) :is(button,summary):active {scale:.974}
+}
+@keyframes read-in {from {opacity:.1;translate:0 8px} to {opacity:1;translate:0 0}}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+ .sea-hub :is(.topbar .reading-tools,.topbar .utility-tools,.mobile-gamebar>*,.global-tools-menu>summary,.mission-panel,.force-panel,.academy,.field-guide,.data-dialog,.topbar .sound-settings section,.result-card,.match-sheet,.trial-layers,.trial-weather,.trial-bar button,.trial-bar select,.watch-life,.course-strip,.trial-readout) {background:var(--panel)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+.sea-hub .trials .summon {position:absolute;left:24px;bottom:84px;z-index:12;padding:0 14px;display:flex;align-items:center;gap:9px;min-height:44px;border-radius:25px;
+ color:#fffefa;background:var(--deck-glass);border:1px solid #e3f6ff42;box-shadow:var(--deck-shadow);
+ -webkit-backdrop-filter:saturate(160%) blur(22px);backdrop-filter:saturate(160%) blur(22px);font:550 14px var(--font-ui)}
+.sea-hub .trials .summon svg:first-child {color:#bcf4ff}
+.sea-hub .trials .summon svg:last-of-type {width:14px;height:14px}
+.sea-hub .trials .summon[data-active=true] {background:#713419ba;color:#ffebc7}
+.sea-hub .summon select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.sea-hub .summon:focus-within {outline:3px solid #ffdda2;outline-offset:2px}
+.sea-hub .trials.quiet .summon {display:none}
+@media(max-width:990px) {.sea-hub .trials .summon {left:12px;bottom:134px}}
+@media(max-height:510px) and (orientation:landscape) {.sea-hub .trials .summon {bottom:68px;left:10px}}
+.sea-hub .trials .trial-tools {position:absolute;z-index:12;left:24px;bottom:84px;display:flex;align-items:center;gap:8px}
+.sea-hub .trial-tools .summon {position:relative;inset:auto;white-space:nowrap}
+.sea-hub .trials .drill-picker svg:first-child,.sea-hub .trials .moon-picker svg:first-child {color:#ffdb9e}
+.sea-hub .trial-weather button {white-space:nowrap}
+@media(max-width:1070px){.sea-hub .trials .trial-weather svg {display:none}}
+@media(max-width:990px){.sea-hub .trials .trial-tools {left:12px;bottom:134px}}
+@media(max-width:450px){
+ .sea-hub .trials .trial-tools {left:2%;gap:5px}
+ .sea-hub .trial-tools .summon {gap:4px;padding:0 10px;font-size:13px}
+ .sea-hub .trials .trial-weather button {font-size:12px;padding:0 2px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .sea-hub .trials .trial-tools {bottom:68px;left:10px}
+ .sea-hub .trials .trial-weather button,.sea-hub .trials .trial-layers button {padding-inline:5px}
+}
+@media (prefers-reduced-transparency:reduce){.sea-hub .trials .trial-tools .summon {background:var(--panel);backdrop-filter:none}}
+.sea-hub .opening .trials .animal-controls {
+ position:absolute;right:20px;top:74px;z-index:11;display:flex;align-items:center;
+ border-radius:24px;border:1px solid #e3f6ff42;background:var(--deck-glass);box-shadow:var(--deck-shadow);
+ -webkit-backdrop-filter:saturate(165%) blur(22px);backdrop-filter:saturate(165%) blur(22px)
+}
+.sea-hub .opening .trials .animal-controls .watch-life {
+ position:relative;inset:auto;background:none;box-shadow:none;border:none;border-radius:22px 0 0 22px;
+ padding:0 10px 0 14px;height:42px;min-height:42px;text-transform:none;-webkit-backdrop-filter:none;backdrop-filter:none
+}
+.sea-hub .opening .trials .wildlife-choices {
+ position:relative;display:grid;place-items:center;width:40px;height:42px;
+}
+.sea-hub .opening .trials .wildlife-choices::after {position:absolute;content:"";left:0;height:19px;width:1px;background:#ffffff45}
+.sea-hub .opening .trials .wildlife-choices svg {width:16px}
+.sea-hub .trials .wildlife-choices select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.sea-hub .trials .wildlife-choices:focus-within {outline:2px solid #ffdda2;border-radius:0 20px 20px 0}
+.sea-hub .opening .trials .watch-life.find-aurora {top:126px}
+@media(max-width:997px){.sea-hub .opening .trials .animal-controls{right:12px}}
+@media(max-width:675px){.sea-hub .opening .trials .animal-controls{top:64px;right:10px}
+ .sea-hub .opening .trials .watch-life.find-aurora {top:116px}
+ .sea-hub .opening .trials .animal-controls .watch-life{padding:0 8px 0 10px;gap:5px}
+ .sea-hub .opening .trials .animal-controls .wildlife-choices {width:36px}
+ .sea-hub .trials:has(.animal-controls) .course-strip {width:min(calc(100vw - 195px),213px)}
+}
+@media(max-width:370px){
+ .sea-hub .trials:has(.animal-controls) .course-strip {width:calc(100vw - 172px)}
+ .sea-hub .opening .trials .animal-controls .watch-life svg {display:none}
+}
+@media(prefers-reduced-transparency:reduce){
+ .sea-hub .opening .trials .animal-controls {background:var(--panel);backdrop-filter:none}
+}

@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test the offline Rust engine
+        run: npm run rust:test
+
       - name: Run complete non-browser release gate
         run: npm run release:check
 
@@ -48,8 +51,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  browser-gate:
-    name: browser-gate
+  # Each shard has a dedicated software GPU and a single Playwright worker.
+  # Run all projects with the normal fixtures, assertions and retry policy.
+  browser-tests:
+    name: Chromium ${{ matrix.shard }} of 12
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -70,4 +80,20 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Execute browser release gate
-        run: npm run test:browser
+        # Partition individual cases so long files can share the work.
+        # One worker keeps each software GPU exclusive to the current case.
+        run: npm run test:browser -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/12
+
+  # Preserve the protected branch check name. A skipped or cancelled matrix
+  # must never produce a passing result or skip this check via implicit success().
+  browser-gate:
+    name: browser-gate
+    needs: browser-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every Chromium shard to pass
+        env:
+          BROWSER_RESULT: ${{ needs.browser-tests.result }}
+        run: test "$BROWSER_RESULT" = success

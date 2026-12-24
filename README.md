@@ -10,6 +10,10 @@ Every force, platform, aircraft, system, capacity, personnel figure, point value
 
 The game does not reproduce an official manual, exercise, force table, adjudication system, or external ruleset. Its rigid procedures, thresholds, ranges, tracking values, opposing logic, and outcomes are original inventions for this simulation.
 
+## Playing the web edition
+
+Start a campaign at the title, with or without saving it to this browser. Choose **Sea trials** to fly between Surface, Air, Sky, Stars and Depths, explore a habitat, follow a crew member, launch a compatible aircraft or summon a weather event. The instrument bar switches between light and dark lighting. **Two players** runs a three-minute competitive match on one shared device. Each player can use the on-screen controls or their own group of keys. Both fleets use the same simulation clock. Neither of these two modes creates a campaign save.
+
 ## What is included
 
 - Pastel light and dark interfaces
@@ -136,6 +140,25 @@ browser `file://` module and storage behavior is unreliable.
 ## Local development
 
 Prerequisites: Node.js `>=22.13.0` and npm. The build is a Vite static-site build and does not require a particular desktop operating system.
+
+### Rust and WebAssembly
+
+The [Rust crate](engine/src/lib.rs) runs inside the browser. It resolves version-two turns, advances and scores the shared match, fits large fleet formations, computes waves and surface normals, and selects and packs visible stars. React handles browser controls and local saves. Three.js and WebGL render the scene. When a browser disables WebAssembly or lacks SIMD, the corresponding TypeScript implementations preserve the same game semantics.
+
+The static build includes the compiled module, so players and ordinary static builds need no Rust installation. To edit the engine, install Rust with the `wasm32-unknown-unknown` target. The checked-in module was built with Rust 1.100.1. From the repository root run
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm run rust:test
+npm run rust:build
+npm run rust:check
+node --import tsx --test tests/*-wasm.test.ts tests/display-frames.test.ts
+npm run build
+```
+
+Commit the regenerated `app/webAssemblyBytes.ts` with the Rust change. The build checks the source fingerprint, module imports, ABI and required exports. For an independent byte comparison, rebuild with the same Rust toolchain and run `git diff --exit-code -- app/webAssemblyBytes.ts`. Cargo builds offline from the locked crate with no package dependencies.
+
+Use `FOS_BENCH_STARS=1` or `FOS_BENCH_FLEET=1` when running the relevant integration test for local CPU comparisons. Screen refresh, GPU cost and browser scheduling determine the rate of visible frames. The browser follows its own animation clock and keeps at most two heavy GPU submissions in flight while fences are available. Hidden tabs pause visual work.
 
 The included `.vscode/tasks.json` exposes locked installation, source editing, building, preview,
 and local release play commands under **Terminal → Run Task** in VSCodium.

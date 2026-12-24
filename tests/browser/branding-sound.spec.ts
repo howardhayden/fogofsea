@@ -136,7 +136,7 @@ async function readAudioAudit(page: Page) {
   return page.evaluate(() => (window as unknown as { __fogAudioAudit: AudioAudit }).__fogAudioAudit);
 }
 
-test("topbar bull and pointed-anchor mark remains legible in dark and light themes", async ({ page }) => {
+test("credits bull and pointed-anchor mark remains legible in dark and light themes", async ({ page }) => {
   await openSession(page);
 
   const faviconModes = () => page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"][media]')].map((link) => ({
@@ -154,7 +154,15 @@ test("topbar bull and pointed-anchor mark remains legible in dark and light them
     { file: "/favicon-day.svg", media: "(prefers-color-scheme: light)", matches: true },
   ]);
 
-  const mark = page.locator(".brand-mark");
+  await expect(page.locator(".topbar .brand-mark")).toHaveCount(0);
+  async function openCredits() {
+    if (!await page.locator(".topbar .credits-button").isVisible()) {
+      await page.locator(".global-tools-menu > summary").click();
+    }
+    await page.getByRole("button", { name: "CREDITS", exact: true }).first().click();
+  }
+  await openCredits();
+  const mark = page.locator(".credits-dialog .brand-mark");
   const icon = mark.locator('svg[data-brand-symbol="bull-pointed-anchor"]');
   await expect(icon).toBeVisible();
   await expect(icon.locator(".brand-bull")).toHaveCount(1);
@@ -195,7 +203,9 @@ test("topbar bull and pointed-anchor mark remains legible in dark and light them
     expect(color).not.toBe("rgba(0, 0, 0, 0)");
   }
 
+  await page.getByRole("button", { name: "Close credits" }).click();
   await page.getByRole("button", { name: "Switch to light interface" }).click();
+  await openCredits();
   await expect.poll(async () => (await sample()).ground).not.toBe(dark.ground);
   const light = await sample();
   expect(light.theme).toBe("light");

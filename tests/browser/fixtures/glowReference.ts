@@ -1,4 +1,5 @@
-// Exact v4 shader retained as the independent pixel-equivalence reference.
+// Retain the independent v4 scalar quadrature, with the current instanced
+// tile inputs. This fixture uses one emitter per atlas, with clear padding.
 // This browser-only fixture is excluded from the application build.
 import { DREAM_GLOW_TAPS } from "../../../app/dreamGlowMath";
 
@@ -19,18 +20,18 @@ export const UNOPTIMIZED_GLOW_FRAGMENT = `
   uniform vec2 uFullSize;
   uniform vec2 uSourceSize;
   uniform vec2 uNearFar;
-  uniform vec4 uCaptureRect;
-  uniform float uReference;
-  uniform float uGain;
-  uniform vec4 uSourceBounds;
+  flat varying vec2 uCaptureRect;
+  flat varying float uReference;
+  flat varying float uGain;
+  flat varying vec4 uSourceBounds;
   uniform vec3 uSigmaRatios;
   uniform vec3 uWeights;
   uniform vec3 uTaps[${DREAM_GLOW_TAPS.length}];
   ${DEPTH_FUNCTION}
   vec4 sourceAt(vec2 uv) {
-    vec2 limit = uCaptureRect.zw / uSourceSize;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, limit))) return vec4(0.0);
-    return texture2D(uEmission, uv);
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return vec4(0.0);
+    // Coarser mip levels are for empty-space rejection only.
+    return textureLod(uEmission, uv, 0.0);
   }
   void main() {
     vec2 fullUv = gl_FragCoord.xy / uFullSize;
@@ -57,7 +58,7 @@ export const UNOPTIMIZED_GLOW_FRAGMENT = `
         vec2 sampleUv = centerUv + tap.xy * sigma;
         vec4 source = sourceAt(sampleUv);
         if (source.a <= 0.0) continue;
-        if (blocked(texture2D(uSourceDepth, sampleUv).r, destinationDepth, uNearFar)) continue;
+        if (blocked(textureLod(uSourceDepth, sampleUv, 0.0).r, destinationDepth, uNearFar)) continue;
         // No post-occlusion renormalization: blocked light disappears.
         spread += source.rgb * (tap.z * uWeights[scaleIndex]);
       }

@@ -77,12 +77,16 @@ export function sampleDreamEmission(
   reducedMotion: boolean,
   movementIntensity = 0,
 ): DreamEmissionSample {
+  return {haloFactor:glowFactor(profile,elapsed,reducedMotion,movementIntensity)};
+}
+
+function glowFactor(profile:DreamEmissionProfile,elapsed:number,reducedMotion:boolean,movementIntensity:number) {
   const resting = dreamGlowBreathing(elapsed, profile.primaryPhase, profile.secondaryPhase, reducedMotion);
   const movement = boundedMovementIntensity(movementIntensity);
   if (reducedMotion || !profile.enabled || profile.kind === "creature" || movement === 0
-    || ![elapsed, profile.primaryPhase, profile.secondaryPhase].every(Number.isFinite)) return { haloFactor: resting };
+    || !Number.isFinite(elapsed) || !Number.isFinite(profile.primaryPhase) || !Number.isFinite(profile.secondaryPhase)) return resting;
   const shimmer = sampleStarShimmer(Math.max(0, elapsed), profile.primaryPhase, DREAM_MOVEMENT_PULSE.frequencyHz);
-  return { haloFactor: resting + shimmer * DREAM_MOVEMENT_PULSE.amplitude * movement };
+  return resting + shimmer * DREAM_MOVEMENT_PULSE.amplitude * movement;
 }
 
 /** Call with normalized formation travel, not wave bob, wing articulation, or
@@ -135,7 +139,8 @@ export function attachDreamEmission(group: THREE.Group, profile: DreamEmissionPr
     // owns separate emission-only proxies and samples this native material;
     // registration must never make hull or airframe surfaces emissive.
     parts.push({ mesh: object, material: original });
-    object.geometry.computeBoundingBox();
+    // Shared fleet geometry is immutable. Articulation only changes its pose.
+    if (!object.geometry.userData.fleetPart || !object.geometry.boundingBox) object.geometry.computeBoundingBox();
     if (object.geometry.boundingBox) {
       relative.multiplyMatrices(inverseRoot, object.matrixWorld);
       localBounds.union(object.geometry.boundingBox.clone().applyMatrix4(relative));
@@ -166,6 +171,6 @@ export function detachDreamEmission(group: THREE.Group): void {
 export function updateDreamEmission(targets: readonly THREE.Group[], elapsed: number, reducedMotion: boolean): void {
   for (const target of targets) {
     const runtime = target.userData.dreamEmission as DreamEmissionRuntime | undefined;
-    if (runtime) runtime.haloFactor = sampleDreamEmission(runtime.profile, elapsed, reducedMotion, runtime.movementIntensity).haloFactor;
+    if (runtime) runtime.haloFactor = glowFactor(runtime.profile, elapsed, reducedMotion, runtime.movementIntensity);
   }
 }

@@ -1,19 +1,19 @@
 {
   "schemaVersion": "fog-of-sea.lattice-copy.index.v2",
   "current": {
-    "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
+    "snapshotId": "lattice-copy-58219f19703612e1addf6682",
     "path": "evidence/lattice/current.json",
-    "sha256": "84672eacb25b93d49a49cf91366f1e1f454dbd23abf395165c8fba0fa0b10f21"
+    "sha256": "b5ba7ba6499581796ea064e613ad25e5d001a772a2f345f5ebd55d6e7f71eea2"
   },
   "entries": [
     {
-      "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
+      "snapshotId": "lattice-copy-58219f19703612e1addf6682",
       "evidencePath": "evidence/lattice/current.json",
-      "evidenceSha256": "84672eacb25b93d49a49cf91366f1e1f454dbd23abf395165c8fba0fa0b10f21",
+      "evidenceSha256": "b5ba7ba6499581796ea064e613ad25e5d001a772a2f345f5ebd55d6e7f71eea2",
       "generatedPath": "app/generated/lattice-copy.json",
-      "generatedSha256": "59c04c94da045247e8ed8a2216167eb415ec4c099d99560a77a2a6bdeb4371cf",
+      "generatedSha256": "9203318bb425591fbca8528c6bc95800244404f6e772d60cab07443ade704fdb",
       "runtimePath": "app/generated/lattice-copy.runtime.json",
-      "runtimeSha256": "f1603a6d50a846292a8affd5ea8a51ecdfe1b0ba0994092011c46873844ec490",
+      "runtimeSha256": "6127263a817af032e6713dbdcf57a8b3a58dd74a6b77e0711ba11bbade8a0457",
       "requestSha256": "a65af2fd8e87bda313d50344d7f38d2ff900f35744c123ef15f51c31dba60754",
       "academySourceSha256": "e83d5bdacaa201fe5d544de91943a7dd114a7f45d0808599aa2455d2de9c6ccb",
       "academyCorpusSha256": "8845610a9f25228f8fa695c850dbf03d68829755bc9a37050a04157a73c4050b",
@@ -32,11 +32,11 @@
         "files": [
           {
             "path": "package-lock.json",
-            "sha256": "50b9986d64e4806c33e85a4c834b71153cc013fd6177d7f86361a06979bd57f0"
+            "sha256": "cceac53eeba1b5a87798c03ae6167f0c5547a0e4b806de486cf32071048ebfd2"
           },
           {
             "path": "package.json",
-            "sha256": "4b8e6471e60d72e43889b106c4ac10207adab00dfe748a2268f3d61c2baff5e3"
+            "sha256": "8cfa6dd412d882878346dfbcb20eb055c8f826f04b6a7f96d091c0fce2d318c0"
           },
           {
             "path": "requirements/lattice-adoption.schema.json",
@@ -87,7 +87,7 @@
             "sha256": "ce11fe7f669e14fa1ea192ecdd2d733d5033f1ec4281be7dad5684763c90ccfd"
           }
         ],
-        "sha256": "648e1a00a3092bb1b5f42ec5901b556e70e3eaad1acbd9958c6e7f0f85d79919"
+        "sha256": "664e9c6d29322b71fbb363296d9c7ba758180dc036208bd7e5a388fd049b63ca"
       }
     }
   ]
