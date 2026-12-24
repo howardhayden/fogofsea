@@ -27,8 +27,26 @@ async function openVisualizationOnCompactView(page: Page) {
   await page.getByRole("button", { name: "VISUALIZATION", exact: true }).click();
 }
 
-async function installDeterministicVisualEntropy(page: Page, seed = 0x00c0ffee) {
+async function installStarfieldProbe(page: Page, seed = 0x00c0ffee) {
   await page.addInitScript((initialSeed) => {
+    // Stars and Sky share the renderer's decoded paint textures. The shader
+    // receives 1 for the distant disc alone and 2 once both cloud maps are
+    // available. The fallback panorama can finish decoding before either.
+    const gl = WebGL2RenderingContext.prototype;
+    const locate = gl.getUniformLocation;
+    const upload = gl.uniform1f;
+    const paint = new WeakSet<WebGLUniformLocation>();
+    gl.getUniformLocation = function (program, name) {
+      const location = locate.call(this, program, name);
+      if (location && name === "skyApplied") paint.add(location);
+      return location;
+    };
+    gl.uniform1f = function (location, value) {
+      upload.call(this, location, value);
+      if (value === 2 && location && paint.has(location) && this.canvas instanceof HTMLCanvasElement) {
+        this.canvas.dataset.skyPaintReady = "true";
+      }
+    };
     Object.defineProperty(globalThis.crypto, "getRandomValues", {
       configurable: true,
       value: (view: Uint8Array) => {
@@ -54,14 +72,9 @@ async function waitForStablePaint(page: Page) {
 }
 
 async function waitForBackgroundPaint(page: Page) {
-  await page.locator(".fallback-night-wash > div").evaluate(async node => {
-    const match = getComputedStyle(node).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/);
-    if (!match) throw new Error("Expected the night painting at this sightline");
-    const image = new Image();
-    image.src = match[1];
-    await image.decode();
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  });
+  await expect(page.locator(".battlefield-canvas > canvas"))
+    .toHaveAttribute("data-sky-paint-ready", "true", { timeout: 15_000 });
+  await waitForStablePaint(page);
 }
 
 /** Reproduce the same reduced-motion scene and camera while omitting only
@@ -81,7 +94,7 @@ async function captureStarBackdrops(page: Page) {
         draw.call(this, mode, first, count, instances);
       };
     });
-    await installDeterministicVisualEntropy(reference);
+    await installStarfieldProbe(reference);
     await openSession(reference);
     await openVisualizationOnCompactView(reference);
     await reference.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();
@@ -288,7 +301,7 @@ test("actual Stars and Sky pixels form a white-dominant crystalline canopy with 
   // Pixel thresholds need a reproducible composition. A separate test below
   // retains native cryptographic entropy and proves that fresh sessions differ.
   const { stars: background, sky: skyBackground } = await captureStarBackdrops(page);
-  await installDeterministicVisualEntropy(page);
+  await installStarfieldProbe(page);
   await openSession(page);
   await openVisualizationOnCompactView(page);
   await page.locator(".time-control").getByRole("button", { name: "night", exact: true }).click();

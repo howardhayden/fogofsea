@@ -1,6 +1,6 @@
 {
   "schemaVersion": "fog-of-sea.lattice-copy.evidence.v2",
-  "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
+  "snapshotId": "lattice-copy-6726da35fca8c0f9b798a8f6",
   "lattice": {
     "engineName": "Lattice — Layered Register Engine",
     "engineVersion": "0.1.1",
@@ -19,7 +19,7 @@
       },
       {
         "path": "package.json",
-        "sha256": "4b8e6471e60d72e43889b106c4ac10207adab00dfe748a2268f3d61c2baff5e3"
+        "sha256": "8cfa6dd412d882878346dfbcb20eb055c8f826f04b6a7f96d091c0fce2d318c0"
       },
       {
         "path": "requirements/lattice-adoption.schema.json",
@@ -70,7 +70,7 @@
         "sha256": "ce11fe7f669e14fa1ea192ecdd2d733d5033f1ec4281be7dad5684763c90ccfd"
       }
     ],
-    "sha256": "648e1a00a3092bb1b5f42ec5901b556e70e3eaad1acbd9958c6e7f0f85d79919"
+    "sha256": "1cf0e498a166b691f6a6843e14c29ec8334e1ca6e4f5aced1b5a66a24840e509"
   },
   "source": {
     "requestPath": "authoring/lattice-copy.requests.json",
@@ -975,11 +975,11 @@
   "copySha256": "b0f1f86c0d4c19c48ceeafc7f18e805987c7b311cdcda0519268522954d7149c",
   "generatedFile": {
     "path": "app/generated/lattice-copy.json",
-    "sha256": "59c04c94da045247e8ed8a2216167eb415ec4c099d99560a77a2a6bdeb4371cf"
+    "sha256": "0c4af6676a39106cc6fa4b00ca1adb41d03b6757c9d2e117ab6168e41a82b323"
   },
   "runtimeFile": {
     "path": "app/generated/lattice-copy.runtime.json",
-    "sha256": "f1603a6d50a846292a8affd5ea8a51ecdfe1b0ba0994092011c46873844ec490"
+    "sha256": "45d191cee1307f41dd2ac8539ca849bf87c0b95dba6b2ba4499b8b42a6f62478"
   },
   "academyCorpus": {
     "schemaVersion": "fog-of-sea.lattice-copy.academy-corpus.v1",

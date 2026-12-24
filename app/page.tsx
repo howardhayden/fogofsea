@@ -1,3 +1,4 @@
+import { useAppleSheets, dismissSheet } from "./appleSheets";
 "use client";
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -169,6 +170,7 @@ function createEmptySession(scenario: Scenario, difficulty: Difficulty, academyP
 }
 
 export default function Home() {
+  useAppleSheets();
   const mobileDisclosureRef = useRef<HTMLDetailsElement>(null);
   const globalToolsRef = useRef<HTMLDetailsElement>(null);
   const globalToolsSummaryRef = useRef<HTMLElement>(null);
@@ -659,22 +661,22 @@ export default function Home() {
     dataOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDataOpen(true);
   };
-  const closeData = () => {
+  const closeData = () => dismissSheet(() => {
     setDataOpen(false);
     restoreOverlayFocus(dataOpenerRef.current, dataButtonRef.current);
-  };
+  });
   const openGuide = () => {
     guideOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setFieldGuideOpen(true);
   };
-  const closeGuide = () => {
+  const closeGuide = () => dismissSheet(() => {
     setFieldGuideOpen(false);
     restoreOverlayFocus(guideOpenerRef.current, guideButtonRef.current);
-  };
-  const closeAcademy = () => {
+  });
+  const closeAcademy = () => dismissSheet(() => {
     setAcademyOpen(false);
     restoreOverlayFocus(academyOpenerRef.current, academyButtonRef.current);
-  };
+  });
   const openAcademy = (target?: string) => {
     academyOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAcademyTarget(target);
@@ -684,10 +686,10 @@ export default function Home() {
     creditsOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setCreditsOpen(true);
   };
-  const closeCredits = () => {
+  const closeCredits = () => dismissSheet(() => {
     setCreditsOpen(false);
     restoreOverlayFocus(creditsOpenerRef.current, creditsButtonRef.current);
-  };
+  });
   const openFromGlobalTools = (open: () => void) => {
     if (globalToolsRef.current) globalToolsRef.current.open = false;
     globalToolsSummaryRef.current?.focus();
@@ -841,18 +843,11 @@ export default function Home() {
   const saveFailed = /failed|could not/i.test(saveStatus);
 
   return (
-    <main className={`app theme-${theme}`}>
+    <main className={`app theme-${theme}${storageMode === "undecided" ? " sea-hub" : ""}`}>
       <div className="game-shell" inert={overlayOpen ? true : undefined} aria-hidden={overlayOpen}>
       <a className="skip-link" href={skipTarget}>{skipLabel}</a>
       <PhaseAnnouncement key={storageMode === "undecided" ? "gate" : "play"} phase={phaseKey} message={phaseAnnouncement} enabled={storageMode !== "undecided"} />
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark"><BrandIcon /></span>
-          <div>
-            <strong>FOG OF SEA</strong>
-            <span>RIGID KRIEGSSPIEL · MARITIME STRATEGY LAB</span>
-          </div>
-        </div>
         <div className="top-actions" role="navigation" aria-label="Global controls">
           <button ref={academyButtonRef} className="quiet-button academy-button" type="button" onClick={() => openAcademy()}>ACADEMY</button>
           <button ref={dataButtonRef} className="quiet-button data-button" type="button" onClick={openData}>SAVE / LOAD</button>
@@ -1265,6 +1260,8 @@ export default function Home() {
 
       {storageMode === "undecided" && (
         <PrivacyGate
+          theme={theme}
+          onThemeChange={setTheme}
           hydrated={hydrated}
           difficulty={difficulty}
           onDifficultyChange={sessionActions.setDifficulty}
@@ -1362,7 +1359,7 @@ export default function Home() {
           selectedPartnerLens={selectedPartnerLens}
         />
       )}
-      {creditsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={closeCredits}><section className="credits-dialog" role="dialog" aria-modal="true" aria-labelledby="credits-title" aria-describedby="credits-summary" tabIndex={-1} onKeyDown={event => handleDialogKeyDown(event, closeCredits)} onMouseDown={event => event.stopPropagation()}><div className="guide-header"><div><span>OPEN-SOURCE CREDITS</span><h2 id="credits-title">CREDITS &amp; LICENSES</h2></div><button type="button" autoFocus onClick={closeCredits} aria-label="Close credits">×</button></div><div className="credits-grid"><article><strong>TYPOGRAPHY</strong><p>Jost variable font by the Jost Project Authors, distributed through Fontsource under the SIL Open Font License 1.1.</p></article><article><strong>CORE SOFTWARE</strong><p>React, React DOM, Three.js, Astronomy Engine, and the static build tooling are distributed under reviewed open-source licenses.</p></article><article><strong>SOUND</strong><p>Original browser-synthesized ambiance and effects. No recordings, samples, vocals, streams, or external audio requests.</p></article><article><strong>VISUALS</strong><p>Original low-poly geometry and interface artwork. The aurora engine adapts the MIT-licensed progressive domain-warp technique from FastNoise Lite by Jordan Peck and contributors; full attribution and license text are included below.</p></article></div><p id="credits-summary">The download includes exact package versions, license identifiers, source locations, notices, and full license texts in the generated third-party inventory.</p><nav className="credit-links" aria-label="License documents"><a href="./third-party-notices.txt" target="_blank" rel="noreferrer" aria-label="Review third-party notices (opens in a new tab)">REVIEW THIRD-PARTY NOTICES</a><a href="./third-party-licenses.txt" target="_blank" rel="noreferrer" aria-label="Review runtime license texts (opens in a new tab)">REVIEW RUNTIME LICENSE TEXTS</a></nav></section></div>}
+      {creditsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={closeCredits}><section className="credits-dialog" role="dialog" aria-modal="true" aria-labelledby="credits-title" aria-describedby="credits-summary" tabIndex={-1} onKeyDown={event => handleDialogKeyDown(event, closeCredits)} onMouseDown={event => event.stopPropagation()}><div className="guide-header"><span className="brand-mark"><BrandIcon /></span><div><span>OPEN-SOURCE CREDITS</span><h2 id="credits-title">CREDITS &amp; LICENSES</h2></div><button type="button" autoFocus onClick={closeCredits} aria-label="Close credits">×</button></div><div className="credits-grid"><article><strong>TYPOGRAPHY</strong><p>Jost variable font by the Jost Project Authors, distributed through Fontsource under the SIL Open Font License 1.1.</p></article><article><strong>CORE SOFTWARE</strong><p>React, React DOM, Three.js, Astronomy Engine, and the static build tooling are distributed under reviewed open-source licenses.</p></article><article><strong>SOUND</strong><p>Original browser-synthesized ambiance and effects. No recordings, samples, vocals, streams, or external audio requests.</p></article><article><strong>VISUALS</strong><p>Original low-poly geometry and interface artwork. The aurora engine adapts the MIT-licensed progressive domain-warp technique from FastNoise Lite by Jordan Peck and contributors; full attribution and license text are included below.</p></article></div><p id="credits-summary">The download includes exact package versions, license identifiers, source locations, notices, and full license texts in the generated third-party inventory.</p><nav className="credit-links" aria-label="License documents"><a href="./third-party-notices.txt" target="_blank" rel="noreferrer" aria-label="Review third-party notices (opens in a new tab)">REVIEW THIRD-PARTY NOTICES</a><a href="./third-party-licenses.txt" target="_blank" rel="noreferrer" aria-label="Review runtime license texts (opens in a new tab)">REVIEW RUNTIME LICENSE TEXTS</a></nav></section></div>}
       {pendingConfirmation && (
         <ConfirmDialog
           title={pendingConfirmation.title}

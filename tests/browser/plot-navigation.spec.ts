@@ -3,6 +3,10 @@ import { openPlotData, selectPlotLayer } from "./helpers/plot";
 
 test.use({ hasTouch: true });
 
+// The closer deck framing places the camera at 82° from vertical. The
+// readout measures the sightline from the horizon, downward for a ship.
+const shipDepression = 8;
+
 async function workspace(page: Page, view: string) {
   if ((page.viewportSize()?.width ?? 1000) > 760) return;
   await page.locator(".mobile-disclosure summary").click();
@@ -31,7 +35,7 @@ async function openShipPlot(page: Page, renderer: "webgl" | "fallback") {
   await workspace(page, "VISUALIZATION");
   const plot = page.locator(".battlefield-canvas");
   await expect(plot).toHaveAttribute("data-webgl", renderer === "fallback" ? "unavailable" : "ready");
-  await expect(plot.locator(".plot-data-telemetry")).toContainText("ELEVATION -19°");
+  await expect(plot.locator(".plot-data-telemetry")).toContainText(`ELEVATION -${shipDepression}°`);
   return plot;
 }
 
@@ -174,7 +178,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
     await expect(plot.locator(".fallback-ship")).toHaveCount(2);
     await expect.poll(async () => (await cameraPose(plot)).range).toBeGreaterThan(0);
     await plot.press("f");
-    await expect.poll(async () => (await cameraPose(plot)).depression).toBe(19);
+    await expect.poll(async () => (await cameraPose(plot)).depression).toBe(shipDepression);
     const start = await cameraPose(plot);
     const point = await clearScenePoint(plot);
     const cdp = await page.context().newCDPSession(page);
@@ -328,7 +332,7 @@ for (const renderer of ["webgl", "fallback"] as const) {
       await page.clock.runFor(190);
       const intermediate = await readout.textContent();
       const elevation = Number(intermediate?.match(/ELEVATION ([+-]?\d+)/)?.[1]);
-      expect(elevation).toBeGreaterThan(-19);
+      expect(elevation).toBeGreaterThan(-shipDepression);
       expect(elevation).toBeLessThan(15);
       await plot.press("ArrowLeft");
       const stopped = await readout.textContent();

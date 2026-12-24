@@ -1,19 +1,19 @@
 {
   "schemaVersion": "fog-of-sea.lattice-copy.index.v2",
   "current": {
-    "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
+    "snapshotId": "lattice-copy-6726da35fca8c0f9b798a8f6",
     "path": "evidence/lattice/current.json",
-    "sha256": "84672eacb25b93d49a49cf91366f1e1f454dbd23abf395165c8fba0fa0b10f21"
+    "sha256": "ecb7419b79a6fa9b7d65e582182f5ab7d13e88e7ca499b89c007708afd5c9e86"
   },
   "entries": [
     {
-      "snapshotId": "lattice-copy-3722a2eddaaa9330f8c0b73d",
+      "snapshotId": "lattice-copy-6726da35fca8c0f9b798a8f6",
       "evidencePath": "evidence/lattice/current.json",
-      "evidenceSha256": "84672eacb25b93d49a49cf91366f1e1f454dbd23abf395165c8fba0fa0b10f21",
+      "evidenceSha256": "ecb7419b79a6fa9b7d65e582182f5ab7d13e88e7ca499b89c007708afd5c9e86",
       "generatedPath": "app/generated/lattice-copy.json",
-      "generatedSha256": "59c04c94da045247e8ed8a2216167eb415ec4c099d99560a77a2a6bdeb4371cf",
+      "generatedSha256": "0c4af6676a39106cc6fa4b00ca1adb41d03b6757c9d2e117ab6168e41a82b323",
       "runtimePath": "app/generated/lattice-copy.runtime.json",
-      "runtimeSha256": "f1603a6d50a846292a8affd5ea8a51ecdfe1b0ba0994092011c46873844ec490",
+      "runtimeSha256": "45d191cee1307f41dd2ac8539ca849bf87c0b95dba6b2ba4499b8b42a6f62478",
       "requestSha256": "a65af2fd8e87bda313d50344d7f38d2ff900f35744c123ef15f51c31dba60754",
       "academySourceSha256": "e83d5bdacaa201fe5d544de91943a7dd114a7f45d0808599aa2455d2de9c6ccb",
       "academyCorpusSha256": "8845610a9f25228f8fa695c850dbf03d68829755bc9a37050a04157a73c4050b",
@@ -36,7 +36,7 @@
           },
           {
             "path": "package.json",
-            "sha256": "4b8e6471e60d72e43889b106c4ac10207adab00dfe748a2268f3d61c2baff5e3"
+            "sha256": "8cfa6dd412d882878346dfbcb20eb055c8f826f04b6a7f96d091c0fce2d318c0"
           },
           {
             "path": "requirements/lattice-adoption.schema.json",
@@ -87,7 +87,7 @@
             "sha256": "ce11fe7f669e14fa1ea192ecdd2d733d5033f1ec4281be7dad5684763c90ccfd"
           }
         ],
-        "sha256": "648e1a00a3092bb1b5f42ec5901b556e70e3eaad1acbd9958c6e7f0f85d79919"
+        "sha256": "1cf0e498a166b691f6a6843e14c29ec8334e1ca6e4f5aced1b5a66a24840e509"
       }
     }
   ]

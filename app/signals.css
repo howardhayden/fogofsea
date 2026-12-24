@@ -1,0 +1,95 @@
+.opening .trials .trial-bar button.trial-signals {
+  display:grid; place-items:center; width:44px; height:44px; min-height:44px; flex:0 0 44px; align-self:center;
+  padding:0; border-radius:50%; background:#041c2cc4; color:#e5fafb; border:1px solid #d4faff4f;
+  box-shadow:0 2px 10px #02162824,inset 0 1px 0 #f4ffff21;
+  -webkit-backdrop-filter:blur(20px) saturate(145%); backdrop-filter:blur(20px) saturate(145%);
+}
+.opening .trials .trial-bar button.trial-signals:hover,
+.opening .trials .trial-bar button.trial-signals[aria-expanded=true] { background:#21627ae8; color:white; }
+.sea-signals {
+  position:fixed; inset:auto; margin:0; padding:0; isolation:isolate; color-scheme:dark;
+  width:min(344px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 20px); overflow:auto;
+  background:linear-gradient(155deg,#244558ea,#071f2df7 80%); color:#f5fcff;
+  -webkit-backdrop-filter:blur(35px) saturate(150%); backdrop-filter:blur(35px) saturate(150%);
+  overscroll-behavior:contain; text-align:left; border:1px solid #e6ffff3b; border-radius:24px;
+  box-shadow:0 18px 56px #020e1944, inset 0 1px #ffffff23;
+  font:400 15px/1.36 var(--font-ui); text-shadow:none;
+}
+.sea-signals::backdrop { background:#04121d25; }
+.sea-signals[open] { animation:signal-appear .2s cubic-bezier(.16,.8,.2,1); transform-origin:50% 0; }
+@keyframes signal-appear { from {opacity:0;transform:translateY(-6px) scale(.96)} to {opacity:1;transform:none} }
+.sea-signals section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:12px 18px 15px; }
+.sea-signals header,.sea-signals .signal-phrase { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.sea-signals h2 { margin:0; color:inherit; font:600 19px/1.2 var(--font-ui); letter-spacing:-.02em; }
+.sea-signals button,.sea-signals select { font:inherit; cursor:pointer; min-height:44px; border:0; text-transform:none; letter-spacing:normal; }
+.sea-signals :is(select,button):focus-visible { outline:3px solid #b5f5ff; outline-offset:3px; }
+.sea-signals .signal-close {
+  color:white; width:44px; height:44px; margin-right:-6px; padding:0; flex:none;
+  display:grid; place-items:center; background:radial-gradient(circle,#e4faff24 51%,transparent 54%); border-radius:50%;
+}
+.sea-signals .signal-close svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.1; stroke-linecap:round; }
+.sea-signals .signal-close:focus-visible { outline:2px solid #b5f5ff; outline-offset:-5px; }
+.sea-signals .signal-select { position:relative; }
+.sea-signals .signal-select svg {
+  position:absolute; right:10px; top:50%; transform:translateY(-50%); width:20px; height:20px; pointer-events:none;
+  fill:none; stroke:#adcfdb; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+}
+.sea-signals select {
+  display:block; box-sizing:border-box; width:100%; height:46px; min-width:0; text-overflow:ellipsis; font-size:16px;
+  -webkit-appearance:none; appearance:none; padding:0 32px 0 12px; color:inherit; background:#00141f74; border:1px solid #d0f9ff30; border-radius:12px;
+}
+.sea-signals .signal-phrase { min-height:21px; color:#a3f3f1; }
+.sea-signals .signal-phrase strong { font-size:14px; font-weight:550; }
+.sea-signals .signal-bars { flex:0 0 clamp(50px,24vw,94px); position:relative; height:6px; }
+.sea-signals .signal-bars span {
+  position:absolute; top:0; min-width:6px; height:100%; border-radius:3px;
+  background:linear-gradient(90deg,#a3f3f1 50%,#80b4c2a3 50%); background-size:200% 100%; background-position:100% 0;
+}
+@keyframes signal-progress { to {background-position:0 0} }
+.sea-signals p { margin:0; color:#ddedf5; font:inherit; text-wrap:pretty; }
+.sea-signals .signal-play {
+  display:flex; justify-content:center; align-items:center; gap:6px; width:100%; color:#072431; font-weight:600; font-size:16px;
+  background:#a3f3f1; border-radius:22px; min-height:46px; padding:0 10px;
+}
+.sea-signals .signal-play svg { width:18px; height:18px; fill:currentColor; }
+.sea-signals .signal-play:hover { background:#c3fbf8; }
+.sea-signals .signal-play:disabled { cursor:wait; opacity:.65; }
+.sea-signals footer { color:#b3cbd8; text-align:center; font-size:12px; }
+@media (max-height:430px) {
+  .sea-signals section { gap:7px; padding-block:8px 10px; }
+  .sea-signals p { font-size:14px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .sea-signals[open],.sea-signals .signal-bars span { animation:none!important; }
+}
+
+/* Keep the score controls readable above the moving plot, and reachable on a
+   landscape phone with the compact navigation bar. */
+.app .top-actions .sound-settings > section {
+  max-height:calc(100dvh - 88px); overflow:auto; overscroll-behavior:contain; padding:12px 18px 16px;
+  background:linear-gradient(150deg,#183749fa,#081a26fa); border-color:#f0fcff3d;
+  -webkit-backdrop-filter:blur(28px) saturate(145%); backdrop-filter:blur(28px) saturate(145%);
+}
+.app.theme-light .top-actions .sound-settings > section {
+  background:linear-gradient(150deg,#fffffff7,#eef8fcfa); border-color:#16304436;
+}
+.app .top-actions .sound-heading strong { font-size:18px; letter-spacing:-.02em; font-weight:620; }
+.app .top-actions .sound-heading span { color:var(--accent-strong); font-size:10px; font-weight:600; }
+.app .top-actions .sound-heading .sound-settings-close {
+  display:grid; place-items:center; border:0; border-radius:50%; background:radial-gradient(circle,#a2c1cf30 51%,transparent 54%); margin-right:-6px;
+}
+.app .top-actions .sound-settings p { margin:6px 0 10px; font:500 14px/1.4 var(--font-ui); color:var(--text); }
+.app .top-actions .sound-settings label {
+  grid-template-columns:minmax(80px,30%) minmax(0,1fr) 37px; font-size:12px; font-weight:530; letter-spacing:0;
+}
+.app .top-actions .sound-settings input[type=range] { min-width:0 }
+.app .top-actions .sound-settings small { display:block; margin-top:6px; font-size:13px; line-height:1.36; }
+.app .top-actions .sound-actions button { font-size:13px; font-weight:560; border-radius:14px; padding:0 12px; }
+.app .top-actions .sound-actions button:first-child { background:#a3f3f1; color:#072431; border:0; }
+@media (max-height:470px) {
+  .app .top-actions .sound-settings > section { position:fixed; top:60px; right:10px; max-height:calc(100dvh - 70px); }
+  .app .top-actions .sound-settings .sound-heading { position:sticky; top:-12px; background:var(--panel); z-index:1; }
+}
+@media (forced-colors:active) {
+  .app .top-actions .sound-settings > section,.sea-signals { background:Canvas; color:CanvasText; border:1px solid CanvasText; }
+}

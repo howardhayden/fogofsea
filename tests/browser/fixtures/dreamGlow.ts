@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { attachDreamEmission, createDreamEmissionProfile, detachDreamEmission, updateDreamEmission, type DreamEmissionKind, type DreamEmissionRuntime } from "../../../app/dreamEmission";
 import { DreamGlowRenderer } from "../../../app/dreamGlowRenderer";
-import { projectedGlowReference } from "../../../app/dreamGlowMath";
+import { DREAM_GLOW_TAPS, projectedGlowReference } from "../../../app/dreamGlowMath";
 import { UNOPTIMIZED_GLOW_FRAGMENT } from "./glowReference";
 
 function decode(byte: number): number {
@@ -43,6 +43,9 @@ export function runGlowSupportEquivalenceFixture(pixelRatio: number) {
   const pipeline = new DreamGlowRenderer(renderer, [group]);
   const shader = Reflect.get(pipeline, "glowMaterial") as THREE.ShaderMaterial;
   const optimized = shader.fragmentShader;
+  // Production uploads four-lane rows. Give the scalar reference all 109
+  // original taps directly, independent of packing and occupancy masks.
+  shader.uniforms.uTaps = { value: DREAM_GLOW_TAPS.map(({ x, y, weight }) => new THREE.Vector3(x, y, weight)) };
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const read = () => {
     const pixels = new Uint8Array(size.x * size.y * 4);
@@ -59,6 +62,8 @@ export function runGlowSupportEquivalenceFixture(pixelRatio: number) {
     group.position.x = offset;
     group.rotation.y = yaw;
     blocker.visible = blocked === 1;
+    renderer.render(scene, camera);
+    const unlit = read();
     shader.fragmentShader = UNOPTIMIZED_GLOW_FRAGMENT;
     shader.needsUpdate = true;
     pipeline.render(scene, camera);
@@ -67,14 +72,16 @@ export function runGlowSupportEquivalenceFixture(pixelRatio: number) {
     shader.needsUpdate = true;
     pipeline.render(scene, camera);
     const after = read();
+    let litChannels = 0;
     let changedChannels = 0;
     let maximumDifference = 0;
     for (let i = 0; i < before.length; i++) {
+      if (i % 4 !== 3 && before[i] > unlit[i]) litChannels++;
       const difference = Math.abs(before[i] - after[i]);
       if (difference > 0) changedChannels++;
       maximumDifference = Math.max(maximumDifference, difference);
     }
-    records.push({ distance, offset, yaw, blocked: blocker.visible, changedChannels, maximumDifference,
+    records.push({ distance, offset, yaw, blocked: blocker.visible, litChannels, changedChannels, maximumDifference,
       status: pipeline.status, sources: pipeline.renderedSubjects, error: context.getError() });
   }
   pipeline.dispose();

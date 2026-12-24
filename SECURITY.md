@@ -1,5 +1,8 @@
 # Security model
 
+The web engine ships as a first-party WebAssembly module embedded in a local script. The document and static response headers allow WebAssembly compilation with `wasm-unsafe-eval` in `script-src`. JavaScript string evaluation remains disabled. No module imports, dynamic binary downloads or remote execution services are used. The same-origin shell keeps `connect-src 'none'`. Both local players share a device and clock. The match has no network transport.
+
+
 FOG OF SEA is a local-first static application. It has no account, application server, database, telemetry endpoint, advertising code, or third-party runtime asset. The deployed build is served as Cloudflare Workers static assets; Cloudflare can receive ordinary HTTP request metadata but the application sends it no decisions, saves, Academy progress, or telemetry. The bundled launcher binds only to `127.0.0.1`, rejects an unexpected Host header and unsupported methods, disables caching, and applies the same restrictive response policy that blocks external connections, scripts, frames, media, objects, and form submission.
 
 ## Input trust boundary

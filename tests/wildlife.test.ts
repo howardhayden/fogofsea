@@ -7,6 +7,7 @@ import { createWildlifeIceSupports, TACTICAL_GRID_PRESENTATION } from "../app/ba
 import { createWaveFieldPlan, sampleWaveField } from "../app/environmentVisuals";
 import { createWildlifePlan, describeWildlifeForView, wildlifeForView, wildlifeReactionMessage, WILDLIFE_LIMITS, type WildlifeKind, type VisibleWildlife, type WildlifeSupport } from "../app/wildlife";
 
+import { WILDLIFE_UNITS_PER_METRE } from "../app/wildlifeScale";
 import { createPenguinDrillSample, PENGUIN_DRILL_SECONDS, samplePenguinDrill } from "../app/wildlifeBehavior";
 
 const clearDay = {
@@ -109,6 +110,87 @@ test("regional ecology never puts penguins in the Arctic or ice fauna in tropica
   assert.ok(countKind(tropical, "dolphin") > 0);
   assert.equal(arctic.iceEdge, true);
   assert.equal(tropical.iceEdge, false);
+});
+
+const waters = [
+  ["pelagic-island-arc", "ocean"], ["western-tropical-passage", "ocean"],
+  ["equatorial-convergence", "ocean"], ["temperate-strait", "ocean"],
+  ["boreal-ice-gate", "arctic"], ["polar-archipelago", "arctic"],
+  ["southern-ice-margin", "antarctic"], ["austral-research-corridor", "antarctic"],
+] as const;
+
+test("all eight sectors have productive, separated swimming grounds within the existing rig budget", () => {
+  for (const [regionId, climate] of waters) {
+    const season = regionId === "equatorial-convergence" ? "wet" : "summer";
+    for (let seed = 0; seed < 16; seed++) {
+      const plan = createWildlifePlan({ ...clearDay, regionId, climate, season, seed });
+      const surface = wildlifeForView(plan, "surface");
+      const swimmers = wildlifeForView(plan, "subsurface");
+      assert.ok(plan.groups.length <= 6 && plan.individualCount <= 48);
+      assert.ok(surface.filter(animal => animal.medium !== "air").length >= 12, regionId);
+      assert.ok(swimmers.length >= 15, regionId);
+      assert.ok(new Set(swimmers.map(animal => animal.kind)).size >= 3, regionId);
+      assert.ok(swimmers.every(a => a.medium === "subsurface" && a.depth > 0 && a.depth < 4.5));
+      if (climate !== "ocean") assert.ok(swimmers.every(a => a.kind !== "manta" && a.kind !== "turtle"));
+      if (climate !== "antarctic") assert.equal(countKind(plan, "penguin"), 0);
+      const leaders = swimmers.filter(animal => animal.memberIndex === 0);
+      leaders.forEach((a, index) => {
+        for (const b of leaders.slice(index + 1)) {
+          const separation = Math.hypot(a.groupX - b.groupX, a.groupZ - b.groupZ);
+          assert.ok(separation > a.radius + b.radius + 1, regionId + " " + a.kind + "/" + b.kind);
+        }
+      });
+    }
+  }
+});
+
+test("migration follows local season while resident animals keep their own routes", () => {
+  for (const [regionId, climate] of waters) {
+    if (regionId === "equatorial-convergence" || regionId === "temperate-strait") continue;
+    const winter = createWildlifePlan({ ...clearDay, regionId, climate, season: "winter" });
+    const summer = createWildlifePlan({ ...clearDay, regionId, climate, season: "summer" });
+    assert.equal(countKind(winter, "whale") > 0, climate === "ocean", regionId);
+    assert.equal(countKind(summer, "whale") > 0, climate !== "ocean", regionId);
+    const resident = climate === "ocean" ? "dolphin" : "seal";
+    assert.deepEqual(winter.groups.find(g => g.kind === resident), summer.groups.find(g => g.kind === resident));
+    if (regionId === "polar-archipelago") assert.equal(countKind(winter, "orca"), 0);
+    if (climate === "antarctic") assert.ok(countKind(winter, "orca") > 0);
+    if (regionId === "boreal-ice-gate") {
+      assert.ok(countKind(summer, "dolphin") > 0);
+      assert.equal(countKind(winter, "dolphin"), 0);
+    }
+  }
+  const fallback = createWildlifePlan({ ...clearDay, regionId: "pelagic-island-arc", climate: "arctic" });
+  assert.ok(fallback.iceEdge && !countKind(fallback, "turtle") && !countKind(fallback, "manta"));
+});
+
+test("night storms suppress surface sightings without erasing marine populations or breaking drill indices", () => {
+  for (const [regionId, climate] of waters) {
+    const seasons = regionId === "equatorial-convergence" ? ["wet", "dry"] : ["winter", "spring", "summer", "autumn"];
+    for (const season of seasons) {
+      const day = createWildlifePlan({ ...clearDay, regionId, climate, season });
+      const storm = createWildlifePlan({
+        ...clearDay, regionId, climate, season, time: "night", clouds: "overcast",
+        precipitation: climate === "ocean" ? "rain" : "snow", windSpeed: 80, seaState: 9, visibility: 1, storming: true,
+      });
+      const surface = wildlifeForView(storm, "surface");
+      const swimmers = wildlifeForView(storm, "subsurface");
+      assert.ok(surface.some(a => a.medium === "surface"), regionId);
+      assert.ok(surface.every(a => a.medium !== "air" && a.behavior !== "porpoising"));
+      assert.ok(surface.length < wildlifeForView(day, "surface").length);
+      assert.ok(swimmers.length >= 8, regionId);
+      assert.deepEqual(storm.groups.map(g => g.count), day.groups.filter(g => !g.kind.endsWith("bird")).map(g => g.count));
+      for (const layer of [surface, swimmers]) {
+        assert.equal(new Set(layer.map(a => a.id)).size, layer.length);
+        for (const animal of layer) {
+          const group = layer.filter(a => a.groupId === animal.groupId);
+          assert.equal(animal.groupSize, group.length);
+          assert.ok(animal.memberIndex >= 0 && animal.memberIndex < group.length);
+          assert.equal(animal.drillCount, group.filter(a => !a.restingPose).length);
+        }
+      }
+    }
+  }
 });
 
 test("proximity to land increases coastal-bird presence", () => {
@@ -343,9 +425,12 @@ test("surface dolphins stay compact and continuously travel with articulated por
   const plans = wildlifeForView(ocean, "surface").filter((animal) => animal.kind === "dolphin");
   assert.ok(plans.length > 0);
   assert.ok(plans.every((plan) => plan.behavior === "swimming" || plan.behavior === "porpoising"));
-  assert.ok(plans.every((plan) => plan.scale >= 0.14 && plan.scale <= 0.195));
+  for (const plan of plans) {
+    const length = plan.scale * 2.613 / WILDLIFE_UNITS_PER_METRE;
+    assert.ok(length >= 2.31 && length <= 3.15);
+  }
   assert.ok(plans.every((plan) => plan.speed >= 0.11 && plan.speed <= 0.16));
-  assert.ok(plans.every((plan) => plan.radius >= 1.8 && plan.radius <= 3.2));
+  assert.ok(plans.every((plan) => plan.radius >= 1.14 && plan.radius <= 1.61));
   const dolphin = createWildlifeAvatar(plans[0], "dark");
   const wave = createWaveFieldPlan({ seed: 84, climate: "ocean", precipitation: "none", seaState: 3, windHeading: 90, windSpeed: 12, currentHeading: 74, currentSpeed: 1.1, waveHeading: 82, storming: false });
   let priorPosition: THREE.Vector3 | undefined;
@@ -376,14 +461,20 @@ test("wildlife display scale preserves a plausible hierarchy beneath operational
   const polar = wildlifeForView(createWildlifePlan(clearDay), "surface");
   const ocean = wildlifeForView(createWildlifePlan({ ...clearDay, climate: "ocean" as const, season: "wet", regionId: "western-tropical-passage" }), "surface");
   const all = [...polar, ...ocean];
-  const maximum = (kind: WildlifeKind) => Math.max(0, ...all.filter((animal) => animal.kind === kind).map((animal) => animal.scale));
-  assert.ok(maximum("seabird") < maximum("penguin"));
-  assert.ok(maximum("dolphin") <= 0.195, "dolphins remain materially compact beside operational subjects");
-  assert.ok(maximum("dolphin") <= maximum("penguin"), "dolphins no longer read as oversized scenery");
-  assert.ok(maximum("shark") <= maximum("dolphin"), "sharks and dolphins share a compact marine display band");
-  assert.ok(maximum("shark") <= 0.18);
-  assert.ok(maximum("dolphin") < maximum("whale"));
-  assert.ok(maximum("whale") <= 0.54, "large whales stay legible but materially smaller than selected vessels");
+  // Compare each rig's height, length or wingspan against the 148 m
+  // frigate. Check every animal, and fail if a fixture loses a species.
+  const largestMetres = (kind: WildlifeKind, span: number, low: number, high: number) => {
+    const sizes = all.filter((animal) => animal.kind === kind).map((animal) => animal.scale * span * 148 / 2.86);
+    assert.ok(sizes.length > 0, `expected to see ${kind}`);
+    for (const size of sizes) assert.ok(size >= low && size <= high, `${kind} measured ${size} m`);
+    return Math.max(...sizes);
+  };
+  const penguin = largestMetres("penguin", 1.42, 0.89, 1.19);
+  const dolphin = largestMetres("dolphin", 2.613, 2.31, 3.15);
+  const whale = largestMetres("whale", 3.492, 12.2, 16.1);
+  assert.ok(largestMetres("seabird", 2.41, 1.72, 2.52) < dolphin);
+  assert.ok(penguin < dolphin && dolphin < whale);
+  assert.ok(largestMetres("shark", 2.601, 2.45, 3.85) < whale);
 });
 
 test("a requested greeting produces a habitat-specific happy pose without tactical meaning", () => {
@@ -395,12 +486,13 @@ test("a requested greeting produces a habitat-specific happy pose without tactic
   assert.match(wildlifeReactionMessage(penguinPlan), /hop.*flippers.*ice/i);
   assert.match(wildlifeReactionMessage(whalePlan), /roll.*splash.*waves/i);
 
-  const penguin = createWildlifeAvatar(penguinPlan, "dark");
+  const penguin = supportedAvatar(penguinPlan);
   updateWildlifeAvatars([penguin], wave, 10, false);
   const restingY = penguin.position.y;
   assert.equal(triggerWildlifeAvatarReaction(penguin, 10), true);
   updateWildlifeAvatars([penguin], wave, 10.9, false);
-  assert.ok(penguin.position.y > restingY + 0.2);
+  assert.ok(penguin.position.y > restingY + 0.2 * penguin.scale.y);
+  assert.ok(Math.abs(penguin.userData.supportClearance - penguin.scale.y * 0.31) < 1e-9);
   assert.equal(penguin.userData.reactionCount, 1);
   assert.equal(penguin.getObjectByName("wildlife-happy-reaction")?.visible, true);
   updateWildlifeAvatars([penguin], wave, 12, false);
@@ -411,6 +503,7 @@ test("a requested greeting produces a habitat-specific happy pose without tactic
   triggerWildlifeAvatarReaction(penguin, 20);
   updateWildlifeAvatars([penguin], wave, 20, true);
   const reducedPose = penguin.position.clone();
+  assert.equal(penguin.userData.supportClearance, 0, "the reduced-motion greeting is grounded");
   updateWildlifeAvatars([penguin], wave, 20, true);
   assert.ok(penguin.position.distanceTo(reducedPose) < 1e-9);
   assert.equal(penguin.getObjectByName("wildlife-happy-reaction")?.visible, true);
@@ -437,7 +530,8 @@ test("bird squadrons retain separated V stations while autonomously alternating 
     }
     phases.add(birds[1].getObjectByName("wildlife-joint-leftWing")!.rotation.x);
   }
-  assert.ok(initialSpacing > 0.4, "compact birds still have distinct flight stations");
+  const span = Math.max(...plans.map(plan => plan.scale * 2.41));
+  assert.ok(initialSpacing > span && initialSpacing < span * 2, "flight stations stay between one and two full wingspans apart");
   assert.deepEqual([...activities].sort(), ["flapping", "gliding"]);
   assert.ok(phases.size > 20, "wings must articulate within the group phases");
 });

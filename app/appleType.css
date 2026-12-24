@@ -1,0 +1,63 @@
+/* The bundled Jost face includes a continuous 100–900 weight axis. Set the
+   hierarchy explicitly so a nested <strong> never gets WebKit's relative
+   bolder step (which can take a disclosure label all the way to 900). */
+.app, .sea-signals {
+  --weight-reading: 400;
+  --weight-control: 435;
+  --weight-label: 455;
+  --weight-emphasis: 490;
+  --type-weight: var(--weight-reading);
+  font-kerning: normal;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Many of the shared component styles set weight through font shorthands.
+   Replace just that longhand on Apple, preserving size, line height and
+   tracking. Each child inherits the nearest role unless it names its own. */
+:where(.app, .app *, .sea-signals, .sea-signals *) {
+  font-weight: var(--type-weight) !important;
+}
+
+:where(.app, .sea-signals) :where(p, li, dd, td, small, textarea, input, footer) {
+  --type-weight: var(--weight-reading);
+}
+:where(.app, .sea-signals) :where(button, select, summary, label, output, kbd, a, svg text,
+  .summon, .trial-readout, .order-line, .title-series, .live-match, .academy-independence) {
+  --type-weight: var(--weight-control);
+}
+.app :where(dt, th, .title-label, .mobile-gamebar, .mobile-menu-section-label,
+  .section-title, .eyebrow-row, .location, .brief-detail > span, .brief-card > button,
+  .decision-step-heading, .decision-step-summary-label, .decision-step-summary small,
+  .plot-data-readout summary, .sky-readout-toggle, .environment-readout summary,
+  .legend summary, .guide-header, .academy-brand, .academy-view-tabs button,
+  .academy-now-heading > span, .phase-support-heading > span, .phase-support-atom > summary small,
+  .lesson-heading > span, .kriegsspiel-kicker, .kriegsspiel-label, .turn-situation-heading > span) {
+  --type-weight: var(--weight-label);
+}
+:where(.app, .sea-signals) :where(h1,h2,h3,h4,h5,h6,strong,b,.title-begin,
+  .phase-continue-button,.primary-small,.next-decisions,.launch-button,.signal-play) {
+  --type-weight: var(--weight-emphasis);
+}
+
+/* Larger letters can carry a finer stroke. Give their counters room without
+   changing the size or the wrapping rules of the compact instrument labels. */
+.app .title-mark h1 { --type-weight: 350; letter-spacing: .014em }
+.app .mission-overview h1 { --type-weight: 465; letter-spacing: -.015em }
+.app :is(.guide-header, .academy-brand, .sheet-title) h2 { --type-weight: 470; letter-spacing: -.015em }
+.app :is(.academy-now-heading, .academy-reference, .lesson-heading) h3 {
+  --type-weight: 430;
+  letter-spacing: -.024em;
+  line-height: 1.06;
+}
+.app :is(.title-save, .match-launch, .title-return, .live-clock small,
+  .force-heading > div:last-child strong, .result-score span, .lesson-position,
+  .academy-close, .sheet-close, .guide-header > button, .sound-settings-close,
+  .wildlife-keyboard-greet, .brief-card button b, .guided-checklist button b, .title-options h2),
+.sea-signals :is(select,.signal-close) {
+  --type-weight: var(--weight-reading);
+}
+
+/* The painting behind the title already darkens toward the text. Keep
+   contrast close to the letterforms so highlights cannot bloom into type. */
+.app .title-layout { text-shadow: 0 1px 1px #0017294d }

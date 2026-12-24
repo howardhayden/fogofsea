@@ -360,6 +360,14 @@ button { font: inherit; }
 }
 .fallback-stars, .fallback-sea-life, .fallback-wildlife { display: none; position: absolute; inset: 0; overflow: hidden; }
 .fallback-stars { z-index: 0; isolation: isolate; }
+.fallback-sun, .fallback-sun i {
+  position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1; pointer-events: none;
+  clip-path: polygon(50% 0,75% 6.7%,93.3% 25%,100% 50%,93.3% 75%,75% 93.3%,50% 100%,25% 93.3%,6.7% 75%,0 50%,6.7% 25%,25% 6.7%);
+}
+.fallback-sun { z-index: 0; background: linear-gradient(#ffd6efe6, #fff3eff2 54%, #fffecbe8) }
+.fallback-sun i { left: 50%; top: 50%; background: linear-gradient(153deg,#ffe2b8 35%,#ffcf9d 35% 68%,#ffb38c 68%) }
+[data-time="day"] .fallback-sun { background: linear-gradient(#ffefcbe6,#fffff2ef) }
+[data-time="day"] .fallback-sun i { background: linear-gradient(153deg,#fff5bf 35%,#ffe49d 35% 68%,#ffda89 68%) }
 .fallback-night-wash { position: absolute; inset: 0; overflow: hidden; transform: scaleX(-1); pointer-events: none; }
 .fallback-night-wash > div { position: absolute; top: 50%; left: 50%; height: 428.57%; aspect-ratio: 4; background-size: 50% 100%; background-repeat: repeat-x; }
 .layer-air .fallback-night-wash, .layer-surface .fallback-night-wash { clip-path: inset(0 0 calc(100% - var(--plot-horizon, 37%))); }

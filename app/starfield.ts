@@ -707,6 +707,8 @@ export function sampleStarWander(profile: StarWanderProfile, elapsed: number) {
   };
 }
 
+const fringeScale = 0.34;
+
 function starGeometry(atmosphere?: StarAtmosphereConfig) {
   const core = new THREE.OctahedronGeometry(0.82, 0);
   const halo = new THREE.OctahedronGeometry(STARFIELD_LIMITS.haloRadius, 0);
@@ -758,7 +760,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
   return new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
-      { uTime: { value: 0 } },
+      { uTime: { value: 0 }, uFacetSampling: { value: 1 } },
       ...(atmosphere ? [{
         uAtmosphere: { value: new THREE.Vector4(atmosphere.intensity, atmosphere.bloomIntensity, atmosphere.bloomRadius, atmosphere.edgeSoftness) },
         uDiffuseAtmosphere: { value: new THREE.Vector2(atmosphere.diffuseIntensity, atmosphere.diffuseRadius) },
@@ -834,7 +836,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
           vec4 center = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           center.xyz += shift;
           mvPosition = modelViewMatrix * center;
-          float radiusFactor = aFacetHalo < 2.5 ? 0.34 : 1.0;
+          float radiusFactor = aFacetHalo < 2.5 ? ${fringeScale} : 1.0;
           // Collapse unused quads before rasterization: micro stars receive
           // neither layer, and standard stars receive only the small fringe.
           bool adornmentVisible = aAtmosphereProfile.x > 0.5
@@ -845,6 +847,10 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
         }
         ` : ""}
         gl_Position = projectionMatrix * mvPosition;
+        // The shells supply parallax, never foreground depth. The chart
+        // has no fog but still needs the planet, Sun and Moon to occlude
+        // every facet and both glow layers, including at the limb.
+        gl_Position.z = gl_Position.w * .999999;
         // Project the existing jewel's local offset into the view plane. The
         // falloff follows the native core, including its scale and orientation.
         vFacetOffset = (mat3(modelViewMatrix) * mat3(instanceMatrix) * position).xy
@@ -857,6 +863,7 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
       }
     `,
     fragmentShader: `
+      uniform float uFacetSampling;
       varying vec3 vPointColor;
       varying vec3 vViewNormal;
       varying vec2 vFacetOffset;
@@ -873,32 +880,37 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
       #include <fog_pars_fragment>
 
       void main() {
-        float facetLight = 0.42 + abs(vViewNormal.z) * 0.58;
-        // The second octahedral skin is a visible native-colour crystalline
-        // flash, not a soft sprite or white bloom. It shares the core's depth,
-        // instance, and slow twinkle, so the complete canopy remains one draw.
-        float shell = step(0.5, vFacetHalo);
-        float layerLight = mix(facetLight, 0.54 + abs(vViewNormal.z) * 0.32, shell);
-        float layerAlpha = mix(
-          clamp(vAlpha, 0.0, 1.0),
-          clamp(vAlpha * ${STARFIELD_LIMITS.haloAlphaFactor.toFixed(2)}, 0.0, ${STARFIELD_LIMITS.maxHaloAlpha.toFixed(2)}),
-          shell
-        );
-        // Keep subpixel glints luminous. A resolved jewel has a hot center
-        // and a feathered rim, so the outer facets dissolve into the painting.
-        float footprint = max(fwidth(vFacetOffset.x), fwidth(vFacetOffset.y));
-        float resolved = 1.0 - smoothstep(0.14, 0.42, footprint);
-        float radius2 = dot(vFacetOffset, vFacetOffset);
-        float rim = smoothstep(mix(0.065, 0.12, shell), mix(0.67, 1.48, shell), radius2);
-        layerAlpha *= 1.0 - resolved * rim * mix(0.82, 0.94, shell);
-        float pearl = smoothstep(0.55, 0.87, min(vPointColor.r, min(vPointColor.g, vPointColor.b)));
-        layerLight *= 1.0 + (0.1 * resolved + 0.20 * pearl) * (1.0 - rim * resolved) * (1.0 - shell);
-        gl_FragColor = vec4(vPointColor * layerLight, layerAlpha);
+        // Derivatives must execute before divergent flow. Only the two
+        // octahedra need the rim, pearl and facet lighting that follow.
+        float footprint = max(fwidth(vFacetOffset.x), fwidth(vFacetOffset.y)) * uFacetSampling;
+        ${atmosphere ? "if (vFacetHalo <= 1.5)" : ""} {
+          float facetLight = 0.42 + abs(vViewNormal.z) * 0.58;
+          // The second octahedral skin is a visible native-colour crystalline
+          // flash, not a soft sprite or white bloom. It shares the core's depth,
+          // instance, and slow twinkle, so the complete canopy remains one draw.
+          float shell = step(0.5, vFacetHalo);
+          float layerLight = mix(facetLight, 0.54 + abs(vViewNormal.z) * 0.32, shell);
+          float layerAlpha = mix(
+            clamp(vAlpha, 0.0, 1.0),
+            clamp(vAlpha * ${STARFIELD_LIMITS.haloAlphaFactor.toFixed(2)}, 0.0, ${STARFIELD_LIMITS.maxHaloAlpha.toFixed(2)}),
+            shell
+          );
+          // Keep subpixel glints luminous. A resolved jewel has a hot center
+          // and a feathered rim, so the outer facets dissolve into the painting.
+          float resolved = 1.0 - smoothstep(0.14, 0.42, footprint);
+          float radius2 = dot(vFacetOffset, vFacetOffset);
+          float rim = smoothstep(mix(0.065, 0.12, shell), mix(0.67, 1.48, shell), radius2);
+          layerAlpha *= 1.0 - resolved * rim * mix(0.82, 0.94, shell);
+          float pearl = smoothstep(0.55, 0.87, min(vPointColor.r, min(vPointColor.g, vPointColor.b)));
+          layerLight *= 1.0 + (0.1 * resolved + 0.20 * pearl) * (1.0 - rim * resolved) * (1.0 - shell);
+          gl_FragColor = vec4(vPointColor * layerLight, layerAlpha);
+        }
         ${atmosphere ? `
-        if (vFacetHalo > 1.5) {
+        else {
+          // Unused quads already collapse to one point in the vertex
+          // stage. Keep early depth testing available for all layers.
           float starClass = vAtmosphereProfile.x;
           bool outer = vFacetHalo > 2.5;
-          if (starClass < 0.5 || (outer && starClass < 1.5)) discard;
           float variation = vAtmosphereProfile.w;
           float angle = variation * 6.28318530718;
           mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
@@ -929,6 +941,11 @@ function facetedPointMaterial(atmosphere?: StarAtmosphereConfig) {
         }
         ` : ""}
         #include <fog_fragment>
+        #ifdef USE_FOG
+          // An additive star must fade into haze, or each fully obscured
+          // facet accumulates another opaque trace of the fog colour.
+          gl_FragColor.a *= 1.0 - fogFactor;
+        #endif
       }
     `,
     vertexColors: true,
@@ -1006,7 +1023,7 @@ function createStarBatches(plan: StarfieldPlan, root: THREE.Group, transmission:
   // over the canopy. Opaque vessels and aircraft also occlude it via depth.
   mesh.renderOrder = -20;
   root.add(mesh);
-  return [{ mesh, material, culling: new StarfieldCulling(mesh) }];
+  return [{ mesh, material, culling: new StarfieldCulling(mesh, fringeScale) }];
 }
 
 export function createStarfield(
@@ -1043,6 +1060,15 @@ export function updateStarfield(
   runtime.starBatches.forEach((batch) => {
     batch.material.uniforms.uTime.value = time;
   });
+}
+
+/** A derivative is measured per framebuffer pixel. Convert it to the web
+ * renderer’s 1.8x reference grid before evaluating its original rim curve.
+ * Geometry, positions, bloom, and the number of shaded pixels stay native. */
+export function setStarfieldSampling(runtime: StarfieldRuntime | null, renderRatio: number, displayRatio: number) {
+  if (!runtime) return;
+  const reference = Math.min(1.8, displayRatio || 1);
+  for (const batch of runtime.starBatches) batch.material.uniforms.uFacetSampling.value = renderRatio / reference;
 }
 
 /** Run after camera controls settle and before Three uploads instance buffers.

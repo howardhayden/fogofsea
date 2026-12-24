@@ -1,0 +1,341 @@
+/* Apple presentation. Keep focus and selection visible through light and
+   color. Shape marks such as disclosure arrows are filled silhouettes. */
+:where(.sea-hub, .sea-hub *, .sea-signals, .sea-signals *, .startup-fallback) {
+  border: 0 !important;
+  outline: none !important;
+}
+.sea-hub :is(.title-save input, .course-strip strong, .decision-step--current,
+  .module-list button.active, .saved-game-scroll article.active), .sea-hub .opening button[aria-pressed=true]:not(.trial-bar button) { box-shadow: none }
+.sea-hub .opening .trials .wildlife-choices::after, .sea-hub .title-series::after { content: none }
+.sea-hub .opening .course-strip strong::after {
+  width: 10px; height: 5px; border: 0; background: #ffda99;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.sea-hub .live-dot::before { box-shadow: 0 0 9px var(--accent); border: 0 }
+
+/* Let the scene provide the colour. Set a luminance ceiling before adding
+   the reflections so pale skies can pass through without washing out Jost.
+   Only outer panes sample the scene. */
+.sea-hub.theme-dark, .sea-hub .opening:has(> .title-layout), .sea-signals {
+  --pane-ink: #021728;
+  --pane-tint: 22%;
+  --deck-tint: 14%;
+  --transmission: saturate(131%) brightness(.57) contrast(1.08);
+  --deck-transmission: saturate(132%) brightness(.53) contrast(.95);
+  --reflection: #d9f4ff24;
+  --indicator: #8bf7ef;
+  --wash: #bae0ff08;
+  --control: #c3e7ff14;
+  --hover: #e8f8ff2b;
+  --field: #0013213d;
+  --select-tint: #39cbd82d;
+  --focus-color: #82daff;
+  --focus-light: #a1e7ff41;
+  --glass-shadow: #000e1b38;
+  --glass-type: 0 1px 2px #001128bf, 0 0 2px #03153152;
+}
+.sea-hub .opening { --deck-tint: 9% }
+.sea-hub.theme-light {
+  --pane-ink: #f8ffff;
+  --pane-tint: 31%;
+  --deck-tint: 23%;
+  --transmission: saturate(169%) contrast(.43) brightness(1.56);
+  --deck-transmission: var(--transmission);
+  --reflection: #ffffff73;
+  --indicator: #005853;
+  --wash: #ffffff20;
+  --glass-type: 0 1px 2px #faffffad;
+  --control: #325d7114;
+  --hover: #22445825;
+  --field: #ffffff64;
+  --select-tint: #23938739;
+  --focus-color: #005e88;
+  --focus-light: #2d8de836;
+  --glass-shadow: #042f421c;
+  --text: #071f2b;
+  --muted: #132d37;
+  --faint: #17333c;
+  --accent-strong: #064143;
+}
+/* The cover painting keeps its own dark glass. Once at sea, the instruments
+   and the sky share the selected appearance, even over very dark water. */
+.sea-hub.theme-light .opening:has(> .trials, > .live-match) {
+  color-scheme: light;
+  --deck-transmission: saturate(165%) contrast(.36) brightness(1.64);
+  --glass-type: 0 1px 2px #faffffde, 0 0 4px #e7fbff94;
+  --brass: #703609;
+}
+/* A single reflection from above leaves the moving scene visible. Reading
+   surfaces diffuse more of the background than the small instruments. */
+.sea-hub.theme-dark, .sea-hub.theme-light, .sea-hub .opening, .sea-signals {
+  --glass-rim: transparent;
+  --glass-panel-mix: var(--pane-tint);
+  --glass-blur: 14px;
+  --pane-light:
+    radial-gradient(ellipse 84% 92px at 16% -20px,var(--reflection),transparent),
+    linear-gradient(165deg,var(--wash),transparent 40%);
+  --deck-light:
+    radial-gradient(ellipse 82% 91% at 18% -24%,var(--reflection),transparent),
+    linear-gradient(116deg,var(--wash),transparent 49%);
+  --glass-surface-filter: blur(var(--glass-blur)) var(--transmission);
+  --deck-filter: blur(5px) var(--deck-transmission);
+  --glass-surface-shadow: 0 8px 24px var(--glass-shadow);
+  --glass-surface-background: var(--pane-light), color-mix(in srgb,var(--pane-ink) var(--pane-tint),transparent);
+  --deck-glass: var(--deck-light), color-mix(in srgb,var(--pane-ink) var(--deck-tint),transparent);
+  --deck-shadow: 0 3px 10px #0015261a;
+  --overlay-scrim-background: color-mix(in srgb,var(--pane-ink) 8%, transparent);
+  --overlay-scrim-filter: none;
+}
+.sea-hub.theme-dark { --muted: #eff8ff; --faint: #e4f4fc; --text: #fcfeff; --accent-strong: #ffe5ba }
+
+/* The title's painting already has shaded text areas. Keep the ship's
+   reflected colour behind the actions on narrow screens too. */
+.sea-hub .opening .title-options {
+  --deck-glass: var(--deck-light), #06233a18;
+  --deck-filter: blur(6px) saturate(136%) brightness(.82);
+}
+@media (max-aspect-ratio:1/1) {
+  .sea-hub .opening::before {
+    background: linear-gradient(0deg,#021522bb,#041829b5 31%,#03132021 57%,transparent 70%,#031320a3),
+      url('/horizon.jpg') 80% 0 / auto 100% no-repeat;
+  }
+}
+
+/* Floating tools. Positioning wrappers stay transparent to keep their menus
+   in the viewport's stacking context. */
+.sea-hub .opening :is(.level-selector,.title-actions button,.title-slots button,.match-launch,
+  .course-strip,.trial-readout,.trial-layers,.trial-weather,.trial-bar,.trial-tools,
+  .animal-controls,.watch-life:not(.animal-controls *),
+  .live-header,.live-orders section,.map-switch,.lane-status) {
+  background: var(--deck-glass);
+  box-shadow: var(--deck-shadow);
+  -webkit-backdrop-filter: var(--deck-filter);
+  backdrop-filter: var(--deck-filter);
+}
+.sea-hub .opening :is(.trials,.live-match),.sea-hub .opening :is(.trials,.live-match) :is(button,select) { text-shadow: var(--glass-type) }
+/* One glass plane per instrument bank. Child switches share the same
+   sample of the scene, including the native menus at either end. */
+.sea-hub .opening .trials :is(.trial-bar,.trial-tools,.trial-layers,.trial-weather,.animal-controls,
+  .watch-life,.trial-readout,.course-strip,.subject-controls),.sea-hub .opening .live-match :is(.live-header,.live-orders section,.map-switch,.lane-status) {
+  border-radius: 10px;
+}
+.sea-hub .opening .trials .trial-bar, .sea-hub .opening .trials .trial-tools { gap: 2px }
+.sea-hub .opening .trials.quiet .trial-bar { right: auto }
+.sea-hub .opening .trials.quiet .trial-tools { display: none }
+.sea-hub .opening .trials .trial-bar :is(button,button.trial-signals,.bridge-picker select),.sea-hub .opening .trials .trial-tools .summon {
+  background: transparent; box-shadow: none; border-radius: 8px;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.sea-hub .opening .trials :is(.trial-layers,.trial-weather,.subject-controls) button { border-radius: 7px }
+.sea-hub .opening .trials :is(.trial-layers,.trial-weather) button { position: relative; color: #f2f9ff }
+.sea-hub .opening .trials .trial-layers svg { width: 18px; height: 18px }
+.sea-hub .opening .trials .trial-readout { gap: 14px; padding-inline: 14px; height: 44px }
+.sea-hub .opening .trials .trial-readout span {
+  position: relative; display: grid; justify-items: start; align-content: center;
+  padding: 0; gap: 1px; font-size: 15px; line-height: 1.05; color: #fff;
+}
+.sea-hub .opening .trials .trial-readout small {
+  color: #dbfaff; font-size: 10px; text-transform: uppercase; letter-spacing: .12em;
+}
+.sea-hub .opening .trials .trial-readout span:first-child { padding-left: 26px; min-width: 71px }
+.sea-hub .opening .trials .trial-readout span:last-child { min-width: 42px }
+.sea-hub .opening .trials .trial-readout svg { position: absolute; top: 4px; left: -2px; color: var(--indicator) }
+.sea-hub .opening .trials .course-strip { overflow: hidden }
+.sea-hub .opening .trials .course-strip svg { color: #f5fcff }
+.sea-hub .opening .trials .course-strip text { text-shadow: var(--glass-type); font-size: 12px; letter-spacing: .04em }
+.sea-hub .opening .trials .course-strip strong {
+  background: none; font-size: 19px; line-height: 30px; margin-top: 3px;
+  padding: 0; letter-spacing: .025em; color: #ffdc91; --type-weight: 440;
+}
+.sea-hub .opening .trials .course-strip strong::after { top: -3px; background: currentColor }
+@media (min-width: 998px) {
+  .sea-hub .opening .trials .course-strip { top: var(--edge-space) }
+}
+@media (max-width: 1120px) {
+  .sea-hub .opening .trials .trial-layers svg { display: none }
+}
+@media (max-width: 675px) {
+  .sea-hub .opening .trials .course-strip { left: var(--edge-space); top: 64px; height: 44px }
+}
+@media (hover:hover) {
+  .sea-hub .opening .trials .trial-tools .summon:hover { background-color: var(--hover) }
+}
+.sea-hub .opening .trials .course-strip svg {
+  /* Fade the sliding compass labels directly under the fixed readout. */
+  --tape-mask: linear-gradient(90deg,transparent 4%,#000 17%,#000 calc(50% - 34px),transparent calc(50% - 24px),
+    transparent calc(50% + 24px),#000 calc(50% + 34px),#000 83%,transparent 96%);
+  -webkit-mask-image: var(--tape-mask);
+  mask-image: var(--tape-mask);
+}
+.sea-hub .opening .trials .trial-bar button.sea-music[aria-pressed=true] { background: var(--select-tint); color: var(--indicator) }
+.sea-hub .opening .trials .trial-tools .summon[data-active=true] { background-color: #7c3d165c }
+.sea-hub .opening .live-match .order-line button[aria-pressed=true] { text-shadow: none }
+.sea-hub .opening .live-match .order-line kbd { background: color-mix(in srgb, currentColor 14%, transparent); opacity: .9 }
+.sea-hub .opening .title-save input:not(:checked) { background: #a6c7da4f }
+.sea-hub .opening .title-save input::after { box-shadow: 0 2px 7px #0003 }
+.sea-hub .opening .title-begin {
+  background: var(--deck-light),color-mix(in srgb, var(--accent) 82%, transparent);
+  box-shadow: var(--deck-shadow);
+}
+.sea-hub .opening .title-begin {
+  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.24);
+  backdrop-filter: blur(10px) saturate(150%) brightness(1.24);
+}
+.sea-hub .opening .match-sheet > button {
+  background: var(--deck-light),color-mix(in srgb,var(--accent) 86%,transparent);
+  text-shadow: none;
+}
+dialog.sea-signals .signal-play {
+  background: var(--deck-light), #a3f3f1dc;
+  text-shadow: none;
+}
+dialog.sea-signals .signal-play:hover {background-color:#c3fbf8eb}
+.sea-hub .opening .title-begin { background-color: #ffd093cc; color: #08192a }
+.sea-hub .opening .title-begin:hover { background-color: #ffe1ace3 }
+.sea-hub .opening .trials :is(.trial-weather,.trial-layers) button[aria-pressed=true],
+.sea-hub .opening .title-layout .level-selector button[aria-pressed=true] {
+  position: relative; background: var(--select-tint); color: var(--indicator); box-shadow: none;
+  text-shadow: var(--glass-type);
+}
+.sea-hub .opening .trials :is(.trial-weather,.trial-layers) button[aria-pressed=true] svg { color: currentColor }
+.sea-hub .opening :is(.trial-weather,.trial-layers,.level-selector) button[aria-pressed=true]::after {
+  content: ""; position: absolute; bottom: 3px; left: calc(50% - 8px); width: 16px; height: 2px;
+  border-radius: 2px; background: var(--indicator); box-shadow: 0 0 6px var(--indicator);
+}
+.sea-hub .opening .title-layout :is(.level-selector,.title-begin,.title-actions button,.match-launch) { border-radius: 11px }
+.sea-hub .opening .title-layout .level-selector button { border-radius: 7px }
+.sea-hub .opening .title-layout .level-selector button[aria-pressed=true]::before { content: none }
+.sea-hub .opening .live-match .map-switch[aria-pressed=true] { background-color: #0b405169 }
+.sea-hub .opening .trials .trial-bar > button.trial-signals[aria-expanded=true] { background-color: #26688771 }
+.sea-hub .opening .trials .trial-bar select { color: #fff }
+.sea-hub .opening .trials .trial-bar :is(button, select):hover, .sea-hub .opening .trials .watch-life:hover, .sea-hub .opening .title-options :is(.title-actions button,.match-launch):hover { background-color: #4f90ae4d }
+
+/* Desktop, compact sheets and popovers including the native dialog portal. */
+.sea-hub .live-cover .match-sheet,dialog.sea-signals {
+  background: var(--glass-surface-background);
+  -webkit-backdrop-filter: var(--glass-surface-filter);
+  backdrop-filter: var(--glass-surface-filter);
+  box-shadow: var(--glass-surface-shadow);
+}
+/* Blur the inactive content once. A filter on the scrim would both sample
+   it again and prevent the sheet from sampling the game underneath. */
+.sea-hub .opening .title-layout[inert], .sea-hub .live-match:has(.live-cover) > :not(.live-cover) { filter: blur(6px) }
+.sea-hub .opening .live-cover { background: var(--overlay-scrim-background); -webkit-backdrop-filter: var(--overlay-scrim-filter); backdrop-filter: var(--overlay-scrim-filter) }
+.sea-hub .opening .match-sheet, dialog.sea-signals { text-shadow: var(--glass-type) }
+dialog.sea-signals::backdrop { background: #011a2b15 }
+.sea-hub .opening .match-sheet p, .sea-hub .live-clock small, .sea-hub .live-orders span small, dialog.sea-signals footer { color: #e3f0f7 }
+.sea-hub.theme-light .opening :is(.trials,.live-match),.sea-hub.theme-light .opening .trials :is(.trial-bar button,.trial-bar select,.trial-readout span,
+  .course-strip svg,.watch-life,.summon,.trial-weather button,.trial-layers button),.sea-hub.theme-light .opening .live-match :is(.live-header,.live-orders section,.map-switch,.lane-status,.match-sheet),.app.theme-light .subject-controls button { color: var(--text) }
+.sea-hub.theme-light .opening .trials .trial-readout small,
+.sea-hub.theme-light .opening .live-match :is(.match-sheet p,.live-clock small,.live-orders small) { color: var(--muted) }
+.sea-hub.theme-light .opening .trials .course-strip text { fill: currentColor }
+.sea-hub.theme-light .opening .trials .course-strip strong,
+.sea-hub.theme-light .opening .live-match .live-orders header span { color: var(--brass) }
+.sea-hub.theme-light .opening .trials .summon svg:first-child,
+.sea-hub.theme-light .opening .trials :is(.trial-weather,.trial-layers) button[aria-pressed=true],
+.sea-hub.theme-light .opening .trials .trial-bar button.sea-music[aria-pressed=true] { color: var(--indicator) }
+.sea-hub.theme-light .opening .trials .trial-tools .summon[data-active=true] { background-color: #dc82283b; color: var(--brass) }
+.sea-hub.theme-light .opening .live-match [data-side="0"] { --team: #004d73 }
+.sea-hub.theme-light .opening .live-match [data-side="1"] { --team: #783600 }
+.sea-hub.theme-light .opening .live-match [data-side="tie"] { --team: var(--muted) }
+.sea-hub.theme-light .opening .live-match .order-line button[aria-pressed=true] { color: white }
+.sea-hub.theme-light .opening .live-match .map-switch[aria-pressed=true] { background-color: var(--select-tint) }
+.sea-hub .opening .title-local .title-name,dialog.sea-signals select {
+  -webkit-appearance: none; appearance: none; background: var(--field); border-radius: 12px; color: inherit;
+}
+@media (hover: hover) {
+  .sea-hub :is(.top-actions,.level-selector,.trial-weather,.trial-layers,.module-list,.match-list,.warfare-grid,
+    .save-actions,.lesson-nav,.academy-lab,.tabs,.depth-control) button:not(:disabled,[aria-pressed=true],.active,.primary-small):hover {
+    background-color: var(--hover);
+  }
+}
+
+/* Keyboard focus uses a diffuse external glow plus a second internal tint
+   for controls clipped by scrolling panes. Include invisible native pickers. */
+:is(.sea-hub, .sea-signals) :is(a,button,select,input,textarea,summary,[tabindex]):focus-visible, .sea-hub :is(.summon,.wildlife-choices,.difficulty-picker label,.answer-list label):has(:focus-visible) {
+  box-shadow: 0 0 11px 3px color-mix(in srgb,var(--focus-color) 74%,transparent),
+    inset 0 0 16px 4px var(--focus-light) !important;
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  .sea-hub.theme-dark, .sea-hub.theme-light, .sea-hub .opening, .sea-signals {
+    --glass-surface-background: var(--panel, #0a2030);
+    --deck-glass: var(--glass-surface-background);
+    --glass-surface-filter: none;
+    --deck-filter: none;
+    --overlay-scrim-filter: none;
+    --overlay-scrim-background: var(--bg, #091a29);
+    --glass-type: none;
+  }
+  .sea-hub .opening .title-layout[inert], .sea-hub .live-match:has(.live-cover) > :not(.live-cover) { filter: none }
+  .sea-hub.theme-dark .opening, .sea-hub .opening:has(> .title-layout) { --panel: #0a2030; --bg: #071621 }
+  .sea-hub .opening .title-options :is(.level-selector,.title-actions button,.match-launch,.title-slots button),.sea-hub .opening .trials :is(.animal-controls,.course-strip,.trial-readout,.trial-layers,.trial-weather,.trial-bar,.trial-tools,.watch-life),.sea-hub .opening .live-match :is(.live-header,.live-orders section,.map-switch,.lane-status) {
+    background: var(--panel) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .sea-hub .opening .trials :is(.trial-bar button,.trial-bar select,.trial-tools .summon) {
+    background: transparent !important;
+  }
+  .sea-hub .opening .title-begin {
+    background: var(--accent);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .sea-hub .opening .title-begin {background:var(--brass)}
+}
+@media (forced-colors:active) {
+  :is(.sea-hub,.sea-signals) :is(button,input,select,textarea,summary,a,[tabindex]):focus-visible,.sea-hub :is(.summon,.wildlife-choices,.difficulty-picker label,.answer-list label):has(:focus-visible) {
+    background: Highlight !important; color: HighlightText !important;
+    forced-color-adjust: none; box-shadow: none !important;
+  }
+}
+
+/* Deck watch shares the wildlife controls' translucent material. A native
+   picker keeps role and departure choices usable with touch and VoiceOver. */
+.sea-hub .opening .trials .watch-controls {top:126px;border:0;outline:none}
+.sea-hub .opening .trials .watch-controls .watch-life {font-weight:430;max-width:15em}
+.sea-hub .opening .trials .deck-picker {position:relative;display:grid;place-items:center;width:40px;height:42px}
+.sea-hub .opening .trials .deck-picker svg {width:16px}
+.sea-hub .trials .deck-picker select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.sea-hub .opening .trials .watch-controls:focus-within {background-color:#47819280}
+.sea-hub .opening .trials .flight-again {text-transform:none;font-weight:430}
+.sea-hub .opening .trials .flight-again svg {width:17px}
+@media(max-width:675px) {
+ .sea-hub .opening .trials .watch-controls {top:114px}
+ .sea-hub .opening .trials .deck-picker {width:36px}
+ .sea-hub .opening .trials .watch-controls .watch-life {font-size:13px}
+ .sea-hub .trials:has(.flight-again) .course-strip {max-width:calc(100vw - 185px)}
+ .sea-hub .opening .trials .flight-again {max-width:158px;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-height:510px) and (orientation:landscape) {
+ .sea-hub .opening .trials .watch-controls {top:72px;left:10px;right:auto}
+}
+
+/* The follow controls leave both lower instrument rows and the scene centre clear. */
+.app .subject-controls {
+ position:absolute;z-index:14;left:50%;transform:translateX(-50%);top:70px;
+ display:flex;align-items:center;max-width:82%;border-radius:28px;pointer-events:auto;
+ background:var(--deck-glass);box-shadow:var(--deck-shadow);
+ -webkit-backdrop-filter:var(--deck-filter);backdrop-filter:var(--deck-filter)
+}
+.app .subject-controls button {
+ display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+ min-width:44px;max-width:246px;color:white;font:420 14px var(--font-ui);
+ padding-inline:13px;border:none;outline:none;border-radius:25px;background:none;box-shadow:none;
+ text-transform:none;text-shadow:var(--glass-type)
+}
+.app .subject-controls button:is(:hover,:focus-visible) {background:#6f9fba65}
+.app .subject-controls button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.app .subject-controls svg {width:17px;height:17px;flex-shrink:0}
+.app .quiet .subject-controls {display:none}
+@media(max-width:970px) {
+ .sea-hub .opening .trials .subject-controls {top:116px;left:12px;transform:none;max-width:calc(100% - 196px)}
+ .app .subject-controls button {font-size:13px;padding-inline:10px}
+ .app .subject-controls button:first-child:not(:last-child) span {display:none}
+ .sea-hub .opening .trials .animal-controls .watch-life {max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-height:510px) and (orientation:landscape) {
+ .sea-hub .opening .trials .subject-controls {top:72px;left:50%;transform:translateX(-50%);max-width:calc(100% - 378px)}
+}
+@media(prefers-reduced-transparency:reduce) {
+ .app .subject-controls {background:var(--panel);backdrop-filter:none}
+}
+.sea-hub .live-scene .battlefield-canvas canvas {pointer-events:auto}
+.app .live-scene .subject-controls {top:31%;z-index:1}

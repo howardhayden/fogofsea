@@ -1,0 +1,222 @@
+/* Apple edition. Measure hit areas in logical points. Keep inset controls
+   centered, including when a sheet replaces the desktop navigation. */
+.sea-hub .opening .level-selector button { min-height: 44px; padding-inline: 5px }
+.sea-hub .opening .title-actions button { padding: 8px 12px }
+.sea-hub .opening .title-options .match-launch { padding: 8px 34px }
+.sea-hub .opening .title-local { display: grid; gap: 5px }
+.sea-hub .opening .title-options .title-return { padding-inline: 10px }
+
+/* Leave a full tap target between each close glyph and the edge of the
+   sheet. A selected tab needs clearance both above and below its fill. */
+.sea-hub :is(.guide-header > button,.academy-close,.sheet-close) {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+}
+
+/* Follow controls share the plot's inset and occupy the next instrument row.
+   A detailed plot takes over that space until the player closes it. */
+.app .game-shell .subject-controls {
+  left: var(--battlefield-safe-left, 12px);
+  max-width: var(--battlefield-content-width, calc(100% - 24px));
+  transform: none;
+  transition-property: none;
+  top: 76px;
+}
+.app .game-shell .battlefield-canvas[data-hud-open="plot"] > .subject-controls { display: none }
+@media (min-width: 761px) and (max-height: 560px) {
+  .app .game-shell [data-hud-open="contacts"] > .subject-controls { display: none }
+}
+@media (max-width: 760px) {
+  .app .game-shell .subject-controls { top: 68px }
+  .app .game-shell [data-plot-menu="open"] > .subject-controls { top: 120px }
+  .app .game-shell .battlefield-canvas:not([data-hud-open="none"]) > .subject-controls { display: none }
+  .app .game-shell .mobile-view-mission .subject-controls { top: calc(var(--preview-inset) + 8px) }
+}
+
+/* Sea trials. The two strips share a baseline on wide screens. On narrow
+   ones they stack with the tool pickers aligned to the same left inset. */
+.sea-hub .trials {
+  --edge-space: clamp(10px, 1.65vw, 22px);
+  --strip-bottom: var(--edge-space);
+  --weather-bottom: var(--strip-bottom);
+}
+.sea-hub .trials .trial-bar { left: var(--edge-space); top: var(--edge-space) }
+.sea-hub .trials .trial-bar .bridge-picker select { min-width: 0; max-width: 100% }
+@media (min-width: 676px) {
+  .sea-hub .trials .trial-bar .bridge-picker { width: 166px; flex: 0 1 166px }
+  .sea-hub .trials .trial-bar .bridge-picker select { width: 100% }
+}
+.sea-hub .trials .trial-readout { right: var(--edge-space); top: var(--edge-space) }
+/* When the compass first shares the upper row, give the ship picker the
+   width of the back label. Keep the full back target and accessible name. */
+@media (min-width: 998px) and (max-width: 1240px) {
+  .sea-hub .trials .trial-bar button:first-child { padding: 0; width: 44px; flex: 0 0 44px }
+  .sea-hub .trials .trial-bar button:first-child span { display: none }
+}
+.sea-hub .opening .trials .animal-controls, .sea-hub .opening .trials .trial-nav > .watch-life { right: var(--edge-space) }
+.sea-hub .opening .trials .animal-controls :is(.watch-life,.wildlife-choices,.deck-picker) { height: 44px }
+.sea-hub .opening .trials .watch-controls .crew-button { max-width: none }
+.sea-hub .opening .trials .animal-controls :is(.wildlife-choices,.deck-picker) { width: 44px }
+.sea-hub .opening .trials :is(.summon,.wildlife-choices,.deck-picker) select {
+  appearance: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.sea-hub .trials :is(.trial-weather,.trial-layers) { padding: 4px; gap: 2px; transform: none }
+.sea-hub .trials .trial-weather { bottom: var(--weather-bottom); left: var(--edge-space) }
+.sea-hub .trials .trial-layers { bottom: var(--strip-bottom); right: var(--edge-space); left: auto }
+.sea-hub .trials .trial-tools { bottom: calc(var(--weather-bottom) + 60px); left: var(--edge-space) }
+.sea-hub .trials :is(.trial-weather,.trial-layers) button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: clamp(7px, 1.04vw, 14px);
+}
+@media (max-width: 997px) {
+  .sea-hub .opening .trials .subject-controls {
+    left: var(--edge-space);
+    top: 116px;
+    transform: none;
+    max-width: calc(100% - 200px);
+  }
+}
+@media (max-width: 870px) {
+  .sea-hub .trials :is(.trial-weather,.trial-layers) { width: auto }
+  .sea-hub .trials .trial-layers button { padding-inline: 8px }
+}
+@media (max-width: 720px) and (min-height: 511px), (max-width: 559px) {
+  .sea-hub .trials {
+    --row-size: min(480px, 100vw - 20px);
+    --weather-bottom: calc(var(--strip-bottom) + 60px);
+  }
+  .sea-hub .trials :is(.trial-tools,.trial-layers,.trial-weather) {
+    left: calc((100% - var(--row-size)) / 2);
+    right: auto;
+  }
+  .sea-hub .trials :is(.trial-layers,.trial-weather) { width: var(--row-size) }
+  .sea-hub .trials .trial-layers button { flex-basis: 0 }
+  .sea-hub .trials .trial-weather button { padding-inline: 6px }
+}
+@media (max-width: 675px) {
+  .sea-hub .trials .trial-bar { right: var(--edge-space) }
+  .sea-hub .opening .trials .subject-controls { max-width: calc(100% - 150px) }
+}
+@media (max-width: 510px) {
+  .sea-hub .opening .trials .trial-tools:has(.habitat-picker) { width: var(--row-size) }
+  .sea-hub .opening .trials .trial-tools:has(.habitat-picker) .summon {
+    flex: 1 1 auto;
+    min-width: 44px;
+    justify-content: center;
+    gap: 3px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .sea-hub .trials .trial-tools:has(.habitat-picker) .summon span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sea-hub .trials .trial-tools:has(.habitat-picker) .summon svg { flex-shrink: 0 }
+}
+@media (max-width: 420px) {
+  .sea-hub .trials .trial-tools:has(.habitat-picker) .summon svg:first-child { display: none }
+  .sea-hub .trials .trial-weather { gap: 0 }
+  .sea-hub .trials .trial-weather button { padding-inline: 5px }
+  .sea-hub .opening .trials .trial-tools .summon { gap: 4px; padding-inline: 10px }
+  .sea-hub .trials .trial-bar .bridge-picker select { padding-left: 12px }
+  .sea-hub .opening .trials .moon-picker { min-width: 116px }
+}
+@media (max-width: 352px) {
+  .sea-hub .trials .trial-weather button {
+    flex: 1 0 min-content;
+    overflow-wrap: normal;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .sea-hub .trials .trial-bar .bridge-picker select { padding: 0 20px 0 7px; font-size: 12px }
+  .sea-hub .trials .trial-bar .bridge-picker svg { right: 4px }
+}
+@media (min-width: 560px) and (max-width: 720px) and (max-height: 510px) {
+  .sea-hub .trials :is(.trial-layers,.trial-weather) { gap: 0 }
+  .sea-hub .trials .trial-weather { width: calc(100% - 260px) }
+  .sea-hub .trials .trial-weather button { flex: 1 0 min-content; overflow-wrap: normal }
+  .sea-hub .trials .trial-layers { width: 232px }
+  .sea-hub .trials :is(.trial-layers,.trial-weather) button {
+    padding-inline: 4px;
+    white-space: normal;
+    font-size: 11px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .sea-hub .opening .trials .subject-controls {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: max(88px, 100% - 304px);
+  }
+  .sea-hub .opening .trials .animal-controls.watch-controls { right: auto; left: var(--edge-space) }
+  .sea-hub .opening .trials :is(.animal-controls,.subject-controls) { top: calc(var(--edge-space) + 52px) }
+  .sea-hub .opening .title-layout { gap: 6px; padding-block: 10px }
+  .sea-hub .opening .title-layout .title-options:has(.title-actions > :only-child) {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 6px;
+  }
+  .sea-hub .opening .title-options > :not(.title-actions,.match-launch) { grid-column: 1 / -1 }
+  .sea-hub .opening .title-layout .title-options :is(.title-note,.title-actions,.match-launch,.title-begin,.title-policy) { margin-block: 0 }
+  .sea-hub .opening .title-layout .title-options .match-launch { padding: 8px; min-height: 44px }
+  .sea-hub .opening .title-options .match-launch svg:last-child { display: none }
+  .sea-hub .opening .title-options :is(.title-actions button,.title-save,.title-begin) { min-height: 44px }
+  .sea-hub .live-match .live-center { top: 74px }
+  .sea-hub .live-match .lane-status { padding-block: 6px }
+}
+/* A compact score header leaves room for the complete chart and all
+   three order rows on landscape phones. */
+@media (min-width: 561px) and (max-height: 530px) {
+  .sea-hub .live-match .order-line { margin-top: 2px }
+  .sea-hub .live-match .order-line button { min-height: 44px }
+  .sea-hub .live-match .live-orders section { padding: 6px 8px }
+  .sea-hub .live-match .lane-status.chart-open > svg { max-height: min(16vh, calc(100dvh - 310px)) }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .sea-hub .live-match .live-center { top: 69px }
+  .sea-hub .live-match .lane-status.chart-open > svg { max-height: 12vh }
+  .sea-hub .opening .title-layout { padding-block: 6px; gap: 2px }
+  .sea-hub .opening .title-mark h1 { font-size: 36px }
+  .sea-hub .opening .title-layout .title-options:has(.title-actions > :only-child) { gap: 4px }
+}
+
+.app .bottom-survey {
+  display: flex;
+  position: relative;
+  order: -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  font: 400 14px var(--font-ui);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.app .game-shell .bottom-survey span { font: inherit }
+.app .bottom-survey select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.app .bottom-survey:focus-within { background: var(--hover); border-radius: 18px }
+/* On short plots the first line of telemetry could leave part of the
+   seafloor selector outside the scrollport. Keep its full hit area in view. */
+@media (max-height: 460px) {
+  .app .game-shell .life-environment-readout .environment-readout-details {
+    min-height: 52px;
+    padding-block: 4px;
+  }
+}
+@media(max-width: 510px) {
+  .sea-hub .opening .trials .seafloor-controls .watch-life svg {display:none}
+}

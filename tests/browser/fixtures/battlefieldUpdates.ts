@@ -1,6 +1,7 @@
 import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { DefaultLoadingManager } from "three";
 import Battlefield from "../../../app/Battlefield";
 
 /** Exercise real React commits, effects and WebGL allocations without relying
@@ -35,9 +36,27 @@ export async function probeBattlefieldUpdates() {
     if (buffer) initialBuffers.push({ context: this, buffer });
     return buffer;
   };
+  // The daytime cloud geometry first draws when its brush and both cloud
+  // maps have decoded. Count those buffers in the initial ownership set so
+  // we also prove that they are released on a real scene replacement.
+  const { onLoad, onError } = DefaultLoadingManager;
+  const failures: string[] = [];
+  const painted = new Promise<void>(resolve => {
+    DefaultLoadingManager.onLoad = () => { onLoad?.(); resolve(); };
+    DefaultLoadingManager.onError = url => { failures.push(url); onError?.(url); };
+  });
   try {
     await render();
+    await painted;
+    if (failures.length) throw new Error(`Scene textures failed to load: ${failures.join(", ")}`);
+    await settle();
+  } catch (error) {
+    root.unmount();
+    container.remove();
+    throw error;
   } finally {
+    DefaultLoadingManager.onLoad = onLoad;
+    DefaultLoadingManager.onError = onError;
     WebGL2RenderingContext.prototype.createBuffer = prototypeCreateBuffer;
   }
   const plot = container.querySelector<HTMLElement>(".battlefield-canvas")!;
