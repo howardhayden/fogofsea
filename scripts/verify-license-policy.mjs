@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
 const policyLicenseId = "LicenseRef-Hayden-Proprietary-1.1";
-const policyLicenseName = "Hayden Howard Proprietary Product and Source License 1.1";
-const canonicalLicenseSha256 = "07b7734eb4da7c79ffdd32d4641ab64eea1922e8149ebf50c430e5f54657628c";
+const policyLicenseName = "Hayden Kiley Proprietary Product and Source License 1.1";
+const canonicalLicenseSha256 = "7b083fc60cd6e9785a147131c5dbf2a13a3324352acb77b32faa973f359b4746";
 const historicalLicense10Sha256 = "70f32807af282fd88e8a9cea97648f3d76846d9ab4ed5578b344bfce9bf58b3e";
 const copySpecificNotice =
   "Permissions validly attached to earlier distributed copies remain governed by their own terms and do not automatically attach to later copies or snapshots.";
