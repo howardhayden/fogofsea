@@ -30,7 +30,7 @@ copies or extinguishes permissions validly attached to those copies.
 
 The baseline facts above remain historical facts: the commercial baseline was
 introduced under version 1.0. The commit containing this note adopts the
-canonical Hayden Howard Proprietary Product and Source License 1.1
+canonical Hayden Kiley Proprietary Product and Source License 1.1
 (`LicenseRef-Hayden-Proprietary-1.1`) for current and subsequent snapshots.
 The exact former 1.0 text is retained at
 `LICENSES/HISTORICAL/Hayden-Howard-Proprietary-Product-and-Source-License-1.0.txt`
