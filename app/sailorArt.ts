@@ -40,14 +40,21 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
   const species=speciesNames[animal];
   const fox=animal===0, bird=animal===1, hare=animal===2;
   const frog=animal===3, kitten=animal===4, pup=animal===5;
-  const styled=variant!=="classic" && (fox || frog || pup);
+  const styled=variant!=="classic";
+  const roundFace=styled && (bird || hare || kitten);
   const arctic=styled && variant==="arctic";
   // Classic coats use the per-sailor palette. Harbor and Arctic Watch
   // have their own markings, with matching tails, ears and paws.
-  const fur=!styled ? baseFur[animal] : pup ? (arctic ? 0x3c526d : 0xf5b862)
+  const fur=!styled ? baseFur[animal]
+    : bird ? (arctic ? 0x96bed2 : 0x154659)
+    : hare ? (arctic ? 0xdaf3f6 : 0xe89c55)
+    : kitten ? (arctic ? 0x8caac5 : 0xffeac8) : pup ? (arctic ? 0x3c526d : 0xf5b862)
     : fox ? (arctic ? 0xcce4ec : 0xf56a27) : arctic ? 0xadcb48 : 0x21b99f;
   const darkTone=pup ? (arctic ? 0x22334d : 0x81433a) : arctic ? 0x284266 : 0x512e37;
   const paw=!styled ? (fox ? 0x62312b : bird ? honey : fur)
+    : bird ? (arctic ? 0xef7442 : 0xf48c29)
+    : kitten ? (arctic ? 0xe2f6fa : 0xffeacf)
+    : hare ? (arctic ? 0xeef7ff : 0xffe8c8)
     : fox ? darkTone : pup ? (arctic ? 0xffdda0 : 0xffe5bf) : arctic ? 0xf8b557 : 0x89e1be;
   const captain=role==="captain", lookout=role==="lookout", signal=role==="signal";
   const engineer=role==="engineer", courier=role==="deckhand", medic=role==="medic";
@@ -191,6 +198,41 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
       [.13,-.154,0,0,0],[.174,-.275,0,.139,.114],[.282,-.383,0,.148,.137],
       [.404,-.46,0,.118,.115],[.52,-.48,0,.069,.064],[.636,-.531,0,0,0],
     ],[[.118,-.188,0,0,0],[.261,-.341,0,.195,.155],[.42,-.459,0,.12,.117],[.617,-.529,0,0,0]],fur,TAIL_FUR,9,4);
+  } else if (styled && kitten) {
+    // A raised hook for the calico, a low, plush curl for the tabby.
+    const curl=arctic ? [
+      [-.166,.162,-.092,0],[-.277,.184,-.191,.068],[-.337,.204,-.323,.083],
+      [-.354,.235,-.425,.087],[-.349,.293,-.506,.095],[-.333,.372,-.556,.097],
+      [-.307,.458,-.56,.093],[-.288,.539,-.556,.093],[-.281,.613,-.541,.089],
+      [-.27,.67,-.51,.079],[-.259,.709,-.461,.066],
+      [-.246,.728,-.424,.043],[-.242,.73,-.396,0]
+    ] : [
+      [-.148,.153,-.053,0],[-.279,.196,-.198,.062],[-.347,.248,-.342,.065],
+      [-.356,.315,-.453,.064],[-.354,.409,-.504,.064],[-.351,.529,-.526,.065],
+      [-.343,.616,-.522,.067],[-.329,.69,-.499,.066],[-.317,.73,-.458,.063],
+      [-.302,.742,-.411,.061],[-.292,.733,-.382,.049],[-.29,.715,-.362,.028],[-.287,.704,-.357,0]
+    ];
+    // Keep the raised tip and outer bend visible at map scale.
+    const path=miniature ? [curl[0],curl[3],curl[6],curl[9],curl[12]] : curl;
+    const steps=miniature ? 4 : 6;
+    for(let j=0;j<path.length;j++) {
+      const [x,y,z,radius]=path[j];
+      const before=path[Math.max(j-1,0)], after=path[Math.min(j+1,path.length-1)];
+      const tangent=new THREE.Vector3().fromArray(after).sub(new THREE.Vector3().fromArray(before)).normalize();
+      const across=new THREE.Vector3(1,0,0).cross(tangent).normalize();
+      const along=tangent.clone().cross(across);
+      const start=positions.length/3;
+      for(let k=0;k<steps;k++) {
+        const theta=k*2*Math.PI/steps;
+        const v=new THREE.Vector3(x,y,z).addScaledVector(across,Math.cos(theta)*radius).addScaledVector(along,Math.sin(theta)*radius);
+        vertex(v.x,v.y,v.z, arctic ? fur : 0xf49536,TAIL_FUR);
+        if(j) {
+          const a=start-steps+k,b=start-steps+(k+1)%steps;
+          if(j>1)faces.push(a,b,a+steps);
+          if(j<path.length-1)faces.push(a+steps,b,b+steps);
+        }
+      }
+    }
   } else if (kitten || pup) {
     const plume:Hoop[]=[[.145,-.146,0,0,0],[.2,-.292,0,.107,.068],[.307,-.391,0,.071,.059],
       [.46,-.378,0,.055,.056],[.534,-.344,0,0,0]];
@@ -205,16 +247,21 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
   joint = HEAD;
   const w = frog ? .379 : bird ? .348 : hare ? .273 : .308;
   const depth = frog ? .324 : hare ? .239 : .283;
-  const cheek = styled ? (fox ? (arctic?.321:.334) : pup ? (arctic?.321:.319) : arctic?.349:.362)
+  const cheek = roundFace ? (bird ? (arctic?.344:.315) : hare ? (arctic?.294:.31) : arctic?.351:.342)
+    : styled ? (fox ? (arctic?.321:.334) : pup ? (arctic?.321:.319) : arctic?.349:.362)
     : kitten ? .351 : fox ? .322 : pup ? .302 : hare ? .274 : bird ? .283 : .31;
-  const snout = styled ? (fox ? (arctic?.379:.408) : pup ? (arctic?.346:.362) : .315)
+  const snout = roundFace ? (bird ? (arctic?.281:.268) : hare ? .295 : .312)
+    : styled ? (fox ? (arctic?.379:.408) : pup ? (arctic?.346:.362) : .315)
     : fox ? .382 : bird ? .255 : pup ? .301 : .272;
-  const crown = hare ? .786 : frog ? (styled ? .828 : .826) : .893;
-  const eyeY = styled ? (frog ? .738 : pup ? .706 : .702) : hare ? .623 : frog ? .756 : .709;
-  const muzzleY = styled ? (frog ? .64 : pup ? .643 : .645) : hare ? .565 : frog ? .636 : .641;
+  const crown = hare ? (styled?.81:.786) : frog ? (styled ? .828 : .826) : .893;
+  const eyeY = roundFace ? (bird ? (arctic?.694:.702) : hare ? .641 : .696)
+    : styled ? (frog ? .738 : pup ? .706 : .702) : hare ? .623 : frog ? .756 : .709;
+  const muzzleY = roundFace ? (bird ? .634 : hare ? .577 : .635)
+    : styled ? (frog ? .64 : pup ? .643 : .645) : hare ? .565 : frog ? .636 : .641;
   // The eye cup, hand and cornea must share a pivot, even on the far model.
   const lensY = frog ? (arctic ? .771 : .766) : eyeY;
-  const gap = styled ? (frog ? (arctic?.207:.187) : arctic ? (fox?.122:.123) : .133)
+  const gap = roundFace ? (bird ? (arctic?.119:.13) : hare ? (arctic?.113:.121) : arctic?.122:.126)
+    : styled ? (frog ? (arctic?.207:.187) : arctic ? (fox?.122:.123) : .133)
     : frog ? .242 : bird ? .123 : fox ? .127 : kitten ? .096 : .117;
   const round: Hoop[] = [
     [.066,-.013,0,0,0],[.094,-.015,0,depth*.62,w*.67],[.176,-.018,0,depth*.92,w*.94],
@@ -224,7 +271,13 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
     [eyeY+(crown-eyeY)*.58,-.009,0,.204,cheek*.80],
     [crown-.013,-.017,0,.126,cheek*.48],[crown,-.014,0,0,0],
   ];
-  if (styled) {
+  if (roundFace) {
+    // Deep cheek volume with the eyes resting on the outer edge.
+    round[5]=[muzzleY-.06,.009,0,hare?.248:bird?.272:.271,cheek*.944];
+    round[7]=[eyeY,.004,0,hare?.247:bird?(arctic?.277:.254):.282,cheek*.977];
+    round[8]=[eyeY+(crown-eyeY)*.56,-.003,0,hare?.214:bird?.227:.246,cheek*(bird?.821:.844)];
+    if(!bird)round.splice(6,0,[muzzleY-.031,.01,0,hare?.278:.296,cheek*.99]);
+  } else if (styled) {
     round[5]=[.572, .003,0, frog?.314:pup?.291:.262, cheek*(frog?1:.951)];
     round[7]=[eyeY,.004,0,frog?.25:fox?.294:.281,cheek*(pup?.991:.943)];
     round[8]=[eyeY+(crown-eyeY)*.56,-.002,0,frog?.194:.233,cheek*(pup?.858:.805)];
@@ -234,7 +287,14 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
   }
   const startBody = positions.length;
   solid(round,[round[0],round[2],round[3],round[5],round[round.length-4],round[round.length-1]],fur,FACE,styled?20:16,7);
-  if (styled && !frog) for (let i=startBody;i<positions.length;i+=3) {
+  if (roundFace && !bird) for(let i=startBody;i<positions.length;i+=3) {
+    const x=positions[i],y=positions[i+1],z=Math.abs(positions[i+2]);
+    if(y===muzzleY||y===muzzleY-.031) {
+      if(x<0)positions[i]*=.76;
+      else positions[i]-=(hare?.038:.041)*Math.min(1,z*z/.021)*Math.min(1,x*4.);
+    }
+  }
+  else if (styled && !frog && !bird) for (let i=startBody;i<positions.length;i+=3) {
     const z=Math.abs(positions[i+2]), y=positions[i+1];
     if(y===muzzleY || y===.603) {
       if(positions[i]<0) positions[i]*=fox?.65:.75;
@@ -248,7 +308,19 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
       positions[i] *= positions[i] < 0 ? .62 : 1-.31*Math.min(1,Math.abs(positions[i+2])*6.3);
     }
   }
-  if (styled && !frog) {
+  if (styled && bird) {
+    const x=snout, width=arctic?.064:.079;
+    const bill:Hoop[]=[[.588,x+.004,0,0,0],[.603,x+.015,0,.048,width*.47],
+      [.625,x+.024,0,.077,width*.96],[.641,x+.018,0,.074,width],
+      [.66,x+.005,0,.053,width*.73],[.669,x-.012,0,0,0]];
+    solid(bill,[bill[0],bill[2],bill[5]],arctic?0xff9550:0xffb32c,MUZZLE,14,4);
+  } else if(roundFace) {
+    const x=snout+.012,y=muzzleY+.007,w=hare?.024:.029;
+    const nose:Hoop[]=[[y-.023,x-.002,0,0,0],[y-.012,x+.006,0,.013,w*.52],
+      [y+.003,x+.004,0,.018,w],[y+.012,x,0,.013,w*.96],
+      [y+.017,x-.004,0,0,0]];
+    solid(nose,[nose[0],nose[2],nose[4]],hare?(arctic?0x804354:0x763438):0xba4c52,MUZZLE,8,4);
+  } else if (styled && !frog) {
     const x=fox?snout:.347;
     const n=fox?.041:.047;
     const nose:Hoop[]=[[.626,x+.008,0,0,0],[.639,x+.011,0,.026,n*.71],[.657,x+.008,0,.036,n],[.673,x-.002,0,.027,n*.89],[.678,x-.006,0,0,0]];
@@ -263,12 +335,14 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
     if (!miniature) {
       // Each eye sits in its own socket on the cheek plane. The eyelid
       // squashes this lens to a curve instead of swapping a facial texture.
-      const x=styled ? (frog ? (arctic?.255:.276) : fox ? (arctic?.268:.26) : arctic?.254:.249)
+      const x=roundFace ? (bird ? (arctic?.266:.24) : hare ? .231 : .263)
+        : styled ? (frog ? (arctic?.255:.276) : fox ? (arctic?.268:.26) : arctic?.254:.249)
         : frog ? .224 : fox ? .257 : bird ? .229 : kitten ? .245 : .235;
-      const pupil=styled ? (frog ? (arctic?.052:.057) : pup ? .04 : .036)
+      const pupil=roundFace ? (bird ? (arctic?.043:.04) : hare ? .038 : .04)
+        : styled ? (frog ? (arctic?.052:.057) : pup ? .04 : .036)
         : frog ? .046 : pup ? .039 : bird ? .036 : kitten ? .026 : fox ? .03 : .033;
       oval(x,lensY,gap*s,pupil*.86,pupil*1.09,pupil,0x21141a,CORNEA,12);
-      if ((fox && !styled) || kitten) {
+      if (!styled && (fox || kitten)) {
         for (let j=0;j<2;j++) {
           const base=cheek-.041;
           const h=(kitten?.582:.588)+j*.034;
@@ -278,7 +352,14 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
             fox ? 0xffe6bc : fur,DOWN,6);
         }
       }
-      if(kitten) {
+      if(styled && kitten) {
+        for(let j=-1;j<=1;j++) {
+          const a:Point=[.214,.61+.014*j,.2*s];
+          const end:Point=[.134,.616+.043*j,(.402-.014*Math.abs(j))*s];
+          const ink=arctic?0x36435f:0x55353a;
+          stem(a,end,.0037,ink,0,.0012,5);
+        }
+      } else if(kitten) {
         // A few raised whiskers, deliberately different lengths.
         for(let j=0;j<3;j++) {
           const y=.634-.019*j;
@@ -286,7 +367,81 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
         }
       }
     }
-    if (styled && fox) {
+    if(styled && bird) {
+      if(miniature) {
+        if(arctic) skin([[.54,0,.245*s,0,0],[.612,.02,.312*s,.079,.066],
+          [.679,-.011,.372*s,0,0]],0xa3c9da,DOWN,8,4);
+        else skin([[.702,.043,.213*s,0,0],[.793,.044,.294*s,.075,.09],
+          [.927,-.023,.401*s,0,0]],0xffac1c,EAR,8,4);
+      } else if(!arctic) {
+        // Two overlapping crest feathers, curved up like breaking waves.
+        skin([[.717,.041,.213*s,0,0],[.76,.072,.238*s,.081,.067],
+          [.792,.074,.26*s,.067,.082],[.827,.044,.311*s,.046,.07],
+          [.871,.017,.365*s,.026,.034],[.927,-.023,.401*s,0,0]],0xff9813,EAR,10);
+        skin([[.702,.043,.259*s,0,0],[.734,.038,.278*s,.048,.054],
+          [.751,.021,.31*s,.049,.061],[.779,-.017,.363*s,.026,.047],
+          [.846,-.058,.418*s,0,0]],0xffb420,EAR,9);
+      } else {
+        // Little tufts of slate-blue down just above the cheeks.
+        for(let j=0;j<2;j++) {
+          const y=.589+.058*j;
+          skin([[y-.041,.014,.245*s,0,0],[y-.016,.022,.287*s,.078,.058],
+            [y+.014,.009,.31*s,.071,.05],[y+.032,-.011,(j?.375:.36)*s,0,0]],0xa3c9da,DOWN,8);
+        }
+      }
+    } else if(styled && hare) {
+      if(!arctic && s<0) {
+        // One ear folded over the side of the hard hat.
+        if(miniature) {
+          skin([[.51,.097,-.345,0,0],[.596,.086,-.33,.09,.069],
+            [.753,-.016,-.283,.104,.105],[.84,-.075,-.196,0,0]],0xc76332,EAR,8,4);
+          continue;
+        }
+        skin([[.663,-.066,-.166,0,0],[.716,-.07,-.192,.072,.071],
+          [.78,-.063,-.206,.069,.071],[.816,-.065,-.227,0,0]],0xc76332,EAR,8);
+        skin([[.51,.097,-.345,0,0],[.524,.097,-.341,.048,.044],[.578,.091,-.335,.085,.069],
+          [.668,.052,-.318,.109,.08],[.752,-.012,-.286,.107,.093],
+          [.796,-.044,-.243,.093,.095],[.823,-.061,-.217,.063,.064],[.84,-.075,-.196,0,0]],0xc76332,EAR,10);
+        skin([[.548,.161,-.343,0,0],[.585,.173,-.337,.016,.038],
+          [.669,.156,-.316,.021,.044],[.736,.112,-.295,.018,.035],[.786,.052,-.265,0,0]],0xfa8e79,EAR,10);
+      } else {
+        const span=arctic?(s===1?.332:.29):.28, h=arctic?(s===1?1.108:1.144):1.119;
+        const tone=arctic?0xc5e6f1:0xb65a30;
+        const ear:Hoop[]=[[.605,-.063,.155*s,0,0],[.72,-.062,.224*s,.073,.06],
+          [.813,-.051,.243*s,.082,.074],[.914,-.063,(span-.027)*s,.086,.082],
+          [h-.097,-.072,span*s,.079,.081],[h-.043,-.079,(span+.003)*s,.061,.063],
+          [h-.012,-.081,span*s,.035,.036],[h,-.08,(span-.002)*s,0,0]];
+        solid(ear,[ear[0],ear[2],ear[4],ear[7]],tone,EAR,10,4);
+        if(miniature) continue;
+        skin([[.749,.004,.229*s,0,0],[.841,.02,.246*s,.019,.036],
+          [.91,.023,(span-.027)*s,.023,.049],[h-.102,.009,span*s,.021,.048],
+          [h-.057,-.013,(span+.003)*s,.013,.031],[h-.038,-.027,span*s,0,0]],
+          arctic?0xfe92a1:0xff8a79,EAR,10);
+      }
+    } else if(styled && kitten) {
+      // Broad little folded triangles with recessed pink lining.
+      const span=arctic?.291:.304, h=arctic?1.011:1;
+      const tone=arctic?0x375674:s>0?0x394653:0xeb863a;
+      const ear:Hoop[]=[[.707,-.036,.18*s,0,0],[.777,-.036,.226*s,.103,.112],
+        [.84,-.026,.246*s,.097,.108],[.884,-.038,.266*s,.084,.086],
+        [h-.052,-.045,span*s,.054,.05],[h-.013,-.059,(span+.009)*s,.026,.026],
+        [h,-.063,(span+.008)*s,0,0]];
+      const tip:Hoop=[1.049,-.06,.339*s,0,0];
+      solid(ear,[ear[0],ear[2],arctic?tip:ear[6]],tone,EAR,8,4);
+      if(miniature) continue;
+      skin([[.79,.066,.204*s,0,0],[.832,.073,.247*s,.016,.069],
+        [.876,.05,.27*s,.023,.057],[h-.068,.016,span*s,.017,.033],
+        [h-.033,-.008,(span+.014)*s,0,0]],arctic?0xe69094:0xf89986,EAR,6);
+      if(arctic) {
+        skin([[.931,-.052,.284*s,0,0],[.981,-.057,.302*s,.045,.039],
+          [1.025,-.057,.323*s,.023,.018],tip],0x273849,EAR,6);
+      }
+      for(let j=0;j<(arctic?2:1);j++) {
+        const y=.558+.062*j, length=arctic?(j?.407:.383):.374;
+        skin([[y-.041,.019,.252*s,0,0],[y-.019,.042,.288*s,.078,.062],
+          [y+.021,.029,.322*s,.077,.058],[y+.05,-.023,length*s,0,0]],0xfff0d9,DOWN,6);
+      }
+    } else if (styled && fox) {
       // Swept, two-plane ears with a dark outer tip. Each flank of the
       // ruff extends into two turned-back points.
       const lift=arctic?.019:0, span=arctic?.312:.349;
@@ -449,6 +604,10 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
     for(let i=capStart;i<positions.length;i+=3) {
       positions[i+1]-=frog && !engineer ? (1-positions[i+1])*.225 : lower;
       positions[i+2]*=crownScale;
+      if(styled && hare){
+        positions[i+2]=(positions[i+2]+.031)*.855;
+        positions[i+1]+=.036;
+      }
       if (styled && frog) {
         positions[i+1]+=.007*Math.min(1,(1-positions[i+1])*18);
         positions[i+2]*=.79;
@@ -530,7 +689,10 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
       if(!miniature)stem([0,.089,heel],[0,.113,heel],.074,cold?vanilla:honey,cold?DOWN:LINING,.073,8);
     } else {
       stem([0,.035,heel],[0,.151,heel*.92],.044,paw,0,.065,6);
-      oval(.039,.04,heel,bird ? .13 : .085,.04,bird ? .091 : .063,paw,PAW,9);
+      if(styled && bird && !miniature) {
+        skin([[0,.04,heel,0,0],[.011,.048,heel,.104,.085],[.029,.044,heel,.113,.092],
+          [.051,.016,heel,.086,.074],[.08,-.003,heel,.055,.048],[.115,-.013,heel,0,0]],paw,0,11);
+      } else oval(.039,.04,heel,bird ? .13 : .085,.04,bird ? .091 : .063,paw,PAW,9);
       if(!miniature) {
         if (styled && frog) {
           // Splayed feet and three amber toe pads below the watch coat.
@@ -542,7 +704,7 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
           }
         } else for(let i=-1;i<=1;i++) {
           const spread=bird?.056:.033;
-          oval((bird?.133:.091)-Math.abs(i)*.012,.025,heel+spread*i,bird?.058:.034,.023,bird?.038:.022,paw,DOWN,6);
+          oval((bird?.133:.091)-Math.abs(i)*.012,.025,heel+spread*i,bird?.058:.034,.023,bird?.038:.022,paw,roundFace&&bird?0:DOWN,roundFace&&bird?9:6);
         }
       }
     }
@@ -550,7 +712,7 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
     const shoulder: Point = [.024,.44,w*.93*s];
     let hand: Point = [.145,.274,(w+.023)*s];
     if (signal) hand = [.115,.438,.427*s];
-    if (captain && side) hand = styled ? [.145,.621,.414] : [.105,.608,.392];
+    if (captain && side) hand = bird && styled ? [.155,.608,.405] : styled ? [.145,.621,.414] : [.105,.608,.392];
     if (engineer && side) hand = [.29,.355,.293];
     if (lookout && side) {
       joint = SCOPE;
@@ -558,20 +720,26 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
     }
     if (courier) hand = [.32,.332,.183*s];
     if (medic) hand = side ? [.26,.388,.228] : [.172,.334,-.29];
-    const tint = bundled ? cold ? scarf : ink : bird ? fur : paw;
+    const tint = bundled ? cold ? scarf : ink : styled && bird && arctic ? 0x6285a9 : bird ? fur : paw;
     const elbow: Point = lookout && side ? [.242,.425,.264] : [
       shoulder[0]*.4+hand[0]*.6, shoulder[1]*.4+hand[1]*.6, shoulder[2]*.4+hand[2]*.6+.025*s,
     ];
     if (miniature) stem([.02,.44,w*.76*s],hand,.086,bundled?coat:tint,0,.05);
     else {
       const width=cold?.086:wet?.081:.072;
-      stem(shoulder,elbow,width,coat,SLEEVE,width-.008,11);
+      const sleeveCuts=styled && kitten ? 8 : 11;
+      stem(shoulder,elbow,width,coat,SLEEVE,width-.008,sleeveCuts);
       stem(elbow,hand,width-.008,bundled?coat:tint,bundled?SLEEVE:PAW,bundled?.058:.048,10);
       const cuff=(u:number):Point=>[elbow[0]+(hand[0]-elbow[0])*u,elbow[1]+(hand[1]-elbow[1])*u,elbow[2]+(hand[2]-elbow[2])*u];
       const shift=bundled?.47:0;
-      stem(cuff(shift),cuff(shift+(heat?.28:.16)),width,heat||cold?vanilla:captain?honey:scarf,captain?METAL:FABRIC,width-.003,11);
-      oval(...hand,.059,.058,.055,tint,PAW,10);
-      if(captain && side && !bundled) {
+      stem(cuff(shift),cuff(shift+(heat?.28:.16)),width,heat||cold?vanilla:captain?honey:scarf,captain?METAL:FABRIC,width-.003,sleeveCuts);
+      if(styled && bird && captain && side && !bundled) {
+        const [x,y,z]=hand;
+        skin([[y-.104,x-.04,z-.039,0,0],[y-.079,x-.02,z-.022,.045,.056],
+          [y-.031,x,z-.008,.05,.072],[y+.026,x+.008,z+.018,.044,.068],
+          [y+.074,x+.015,z+.039,.032,.053],[y+.101,x+.013,z+.051,.018,.025],[y+.119,x+.012,z+.056,0,0]],tint,PAW,12);
+      } else oval(...hand,.059,.058,.055,tint,PAW,styled && kitten ? 8 : 10);
+      if(captain && side && !bundled && !(styled && bird)) {
         oval(hand[0]+.053,hand[1],hand[2],.013,.029,.028,0xd46f65,DOWN);
         for(let i=-1;i<=1;i++) {
           const y=hand[1]+.044-.011*Math.abs(i);
@@ -831,7 +999,8 @@ export function sailorGeometry(role: SailorRole, miniature = false, speciesIndex
   geometry.name = "watch-" + role + "-" + species + (styled ? "-"+variant : "");
   // Store a unit-height mesh like the other sailors. In the rig the tall
   // ears rise above the cap, with feet, eyes and tools at their usual scale.
-  const stature=styled && fox ? (arctic ? 1.109 : 1.09) : 1;
+  const stature=!styled ? 1 : fox ? (arctic ? 1.109 : 1.09)
+    : hare ? (arctic ? 1.144 : 1.119) : kitten && arctic ? 1.049 : 1;
   if(stature!==1) for(let i=0;i<positions.length;i++) positions[i]/=stature;
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
@@ -863,6 +1032,9 @@ function watchPose(shader:string) {
 const watchEyes = /* glsl */ `
 vec2 watchEye(float animal, bool styled, bool arctic) {
   if(styled) {
+    if(animal==1.) return arctic ? vec2(.119,.694) : vec2(.13,.702);
+    if(animal==2.) return vec2(arctic?.113:.121,.641);
+    if(animal==4.) return vec2(arctic?.122:.126,.696);
     if(animal==3.) return arctic ? vec2(.207,.771) : vec2(.187,.766);
     if(animal==0.) return vec2(arctic?.122:.133,.702);
     return vec2(arctic?.123:.133,.706);
@@ -898,6 +1070,8 @@ void sailorPose(inout vec3 p, inout vec3 n) {
   float animal=sailorForm.x;
   bool styled=sailorForm.z>=3., arctic=sailorForm.z==4.;
   if(styled && animal==0.) p*=arctic ? 1.109 : 1.09;
+  if(styled && animal==2.) p*=arctic ? 1.144 : 1.119;
+  if(arctic && animal==4.) p*=1.049;
   float mood=crewEmotion.y, response=crewEmotion.z, brace=crewEmotion.w;
   float wind=crewAction.x, nodCue=crewAction.y, elevation=crewAction.z, gesture=crewAction.w;
   sailorState=vec4(animal,sailorForm.y,mood,response);
@@ -1065,6 +1239,7 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
   bool frog=animal==3., hare=animal==2., bird=animal==1., fox=animal==0.;
   bool kitten=animal==4., pup=animal==5.;
   bool styled=finish!=4. && sailorPaint.z>2.5, arctic=styled && sailorPaint.z>3.5;
+  bool roundFace=styled && (bird || hare || kitten);
   float joy=mood==1.?response:0., startled=mood==3.?response:0.;
   float relief=mood==7.?response:0., fatigue=mood==6.?response:0.;
   float frown=(mood==2.||mood==8.)?response:0., worry=mood==5.?response:0.;
@@ -1091,7 +1266,85 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
     if(finish==1.) {
       float bib=softDot(vec2(p.z,p.y-.327),vec2(frog?.28:bird?.285:.222,.264),aa);
       float cheek=0.;
-      if(bird) {
+      if(styled && bird) {
+        if(!arctic) {
+          // The lobes of the white breast sweep out towards the gold crest.
+          float wing=.752+.044*sin(smoothstep(.0,.139,z)*1.57)-.049*smoothstep(.167,.238,z);
+          float edge=.21+.048*(1.-smoothstep(.53,.661,p.y))-.06*smoothstep(.722,.806,p.y);
+          float hem=1.-smoothstep(wing-aa,wing+aa,p.y);
+          cheek=hem*(1.-smoothstep(edge-aa,edge+aa,z));
+          float slash=.763+.031*sin(11.*z-.17)+.046*smoothstep(.19,.325,z);
+          float flare=band(p.y-slash,.01+.012*smoothstep(.096,.273,z),aa)*smoothstep(.036,.122,z);
+          dye=mix(dye,vec3(1.,.46,.022),flare*smoothstep(.03,.096,p.x));
+          float fringe=softDot(vec2(z-.239,p.y-.628+.114*(z-.24)),vec2(.046,.087),aa);
+          dye=mix(dye,vec3(1.,.42,.018),fringe*smoothstep(-.06,.12,p.x));
+        } else {
+          // Soft emperor chick hood with a snow-white mask and chin band.
+          float hem=.533+.036*smoothstep(.11,.317,z);
+          float hood=smoothstep(hem-aa,hem+aa,p.y);
+          dye=mix(dye,vec3(.014,.04,.091),hood);
+          float edge=softDot(vec2(p.z,p.y-.672),vec2(.273,.128),aa);
+          edge=max(edge,softDot(vec2(z-.107,p.y-.688),vec2(.145,.128),aa));
+          dye=mix(dye,vec3(.23,.468,.607),edge*smoothstep(-.03,.08,p.x));
+          cheek=softDot(vec2(p.z,p.y-.688),vec2(.259,.104),aa);
+          cheek=max(cheek,softDot(vec2(z-.11,p.y-.695),vec2(.136,.114),aa));
+          bib=softDot(vec2(p.z,p.y-.322),vec2(.243,.199),aa);
+          float cap=softDot(vec2(z-.288,p.y-.619+.037*p.x),vec2(.029,.061),aa);
+          dye=mix(dye,vec3(1.,.586,.077),cap*smoothstep(.025,.091,p.x));
+          float badge=softDot(vec2(p.z,p.y-.798-.029*smoothstep(.0,.047,z)),vec2(.051,.026),aa);
+          dye=mix(dye,vec3(.644,.846,.93),badge*smoothstep(.062,.104,p.x));
+        }
+      } else if(styled && hare) {
+        float soft=softDot(vec2(z-.06,p.y-.548),vec2(.114,.063),aa);
+        float slope=.55+.022*cos(z*19.)+.049*smoothstep(.185,.313,z);
+        cheek=max(soft,(1.-smoothstep(slope-aa,slope+aa,p.y))*smoothstep(.39,.502,p.y));
+        if(!arctic){
+          float blaze=.026+.128*(1.-smoothstep(.563,.65,p.y))+.02*smoothstep(.667,.746,p.y);
+          cheek=max(cheek,band(p.z-.011*sin((p.y-.577)*26.),blaze,aa));
+          float sable=softDot(vec2(z-.183,p.y-.743),vec2(.157,.143),aa);
+          dye=mix(dye,vec3(.533,.167,.061),sable*.74*smoothstep(.025,.17,p.x));
+          float cloud=softDot(vec2(z-.211,p.y-.531-.39*(z-.211)),vec2(.064,.037),aa);
+          cheek=max(cheek,cloud);
+        } else {
+          float hood=.58+.139*(1.-smoothstep(.0,.123,z))+.051*smoothstep(.154,.283,z);
+          float crest=smoothstep(hood-aa,hood+aa,p.y);
+          dye=mix(dye,vec3(.276,.514,.673),crest*.76);
+          float blaze=.046+.159*(1.-smoothstep(.564,.682,p.y));
+          cheek=max(cheek,band(p.z,blaze,aa)*smoothstep(.437,.58,p.y));
+        }
+      } else if(styled && kitten) {
+        float muzzle=softDot(vec2(z-.062,p.y-.614),vec2(.127,.068),aa);
+        float hem=.604+.02*cos(z*21.)+.025*smoothstep(.159,.292,z);
+        cheek=max(muzzle,(1.-smoothstep(hem-aa,hem+aa,p.y))*smoothstep(.366,.511,p.y));
+        if(!arctic) {
+          vec3 marmalade=vec3(.93,.227,.034), tar=vec3(.036,.063,.091);
+          float brow=.03+.087*(1.-smoothstep(.62,.762,p.y));
+          float orange=smoothstep(brow-aa,brow+aa,-p.z-.036*sin((p.y-.673)*18.));
+          orange*=smoothstep(.592-aa,.592+aa,p.y+.032*cos(z*15.));
+          float black=softDot(vec2(p.z-.217-.49*(p.y-.734),p.y-.814),vec2(.164,.161),aa);
+          black=max(black,step(0.,p.z)*smoothstep(.77-aa,.77+aa,p.y)*smoothstep(.12,.21,p.z));
+          dye=mix(dye,marmalade,orange);
+          dye=mix(dye,tar,black);
+          float spots=softDot(vec2(p.z-.288,p.y-.218),vec2(.159,.145),aa);
+          dye=mix(dye,marmalade,spots);
+          dye=mix(dye,tar,softDot(vec2(p.z+.258,p.y-.312),vec2(.119,.133),aa));
+          float mark=softDot(vec2(z-.262,p.y-.713-.189*(z-.22)),vec2(.073,.015),aa);
+          mark+=softDot(vec2(z-.275,p.y-.678+.045*(z-.22)),vec2(.062,.013),aa);
+          dye=mix(dye,vec3(.413,.078,.019),mark*orange);
+        } else {
+          vec3 slate=vec3(.035,.076,.15);
+          float arrow=abs(z-.028-.03*smoothstep(.71,.825,p.y))+.136*abs(p.y-.853);
+          float stripe=(1.-smoothstep(.021-aa,.021+aa,arrow))*smoothstep(.728,.776,p.y);
+          float sides=softDot(vec2(z-.119-.51*(p.y-.795),p.y-.839),vec2(.025,.082),aa);
+          float arc=softDot(vec2(z-.302,p.y-.711-.32*(z-.26)),vec2(.097,.02),aa);
+          arc+=softDot(vec2(z-.328,p.y-.664-.232*(z-.267)),vec2(.115,.017),aa);
+          dye=mix(dye,slate,clamp(stripe+sides+arc,0.,1.));
+          float pale=softDot(vec2(p.z,p.y-.676),vec2(.04,.052),aa);
+          cheek=max(cheek,pale);
+          float curl=softDot(vec2(z-.271,p.y-.266-.32*(z-.262)),vec2(.086,.037),aa);
+          dye=mix(dye,slate,.67*curl);
+        }
+      } else if(bird) {
         cheek=softDot(eye+vec2(.014,.052),vec2(.119,.165),aa);
         cheek=max(cheek,softDot(vec2(p.z,p.y-.546),vec2(.208,.153),aa));
       } else if(styled && fox) {
@@ -1137,7 +1390,29 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
         if(p.x>0.) dye*=1.-.32*smoothstep(.754,.81,p.y)*max(band(z-.072,.016,aa),band(z,.016,aa));
       }
       float cream=max(cheek,bib)*smoothstep(-.02,.09,p.x);
-      dye=mix(dye,fox&&arctic?vec3(.965,.99,1.):frog&&styled?vec3(1.,.9,.601):wool,cream);
+      if(roundFace && arctic) dye=mix(dye,vec3(.932,.986,1.),cream);
+      else dye=mix(dye,fox&&arctic?vec3(.965,.99,1.):frog&&styled?vec3(1.,.9,.601):wool,cream);
+      if(roundFace && p.x>.065 && p.y>.514){
+        // Fine seafroth freckles. Leave the irises and catchlights clear.
+        if(kitten) {
+          for(int k=0;k<3;k++){
+            float u=float(k);
+            float dotA=softDot(vec2(z-.106-.018*u,p.y-.625+.011*mod(u,2.)-.003*u),vec2(.006-u*.0003),aa);
+            dye=mix(dye,arctic?vec3(.061,.134,.201):vec3(.279,.077,.043),.84*dotA);
+          }
+        } else {
+          vec2 anchor=bird?vec2(.178,.635):vec2(.177,.582);
+          vec2 mask=vec2(z,p.y)-anchor;
+          float blush=softDot(mask,vec2(bird?.041:.052,bird?.021:.025),aa+.003);
+          vec3 berry=bird&&!arctic?vec3(.996,.303,.042):vec3(1.,.24,.227);
+          dye=mix(dye,berry,(.63+.21*joy)*blush);
+          for(int k=0;k<3;k++){
+            float u=float(k);
+            float spot=softDot(mask-vec2(-.014+.017*u,.002-.006*mod(u,2.)),vec2(.0058-u*.0006),aa);
+            dye=mix(dye,wool,.87*spot);
+          }
+        }
+      }
       if(styled && (pup||fox) && p.x>.1) {
         for (int k=0;k<3;k++){
           float u=float(k);
@@ -1167,7 +1442,7 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
       }
       // A little safety waistcoat and two teal overall straps stay open at
       // the front, leaving the belly fur visible as the arms reach out.
-      if((role==2. || role==3.) && p.y<.494 && p.y>.19) {
+      if((role==2. || role==3.) && p.y<(roundFace && hare?.463:.494) && p.y>.19) {
         float edge=role==2. ? .165-.21*(p.y-.19) : .221-.19*(p.y-.19);
         float vest=role==2. ? smoothstep(edge-aa,edge+aa,z) : band(z-edge,.027,aa);
         float tape=role==2. ? band(p.y-.291,.023,aa) : band(p.y-.287,.014,aa);
@@ -1180,10 +1455,16 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
         lens.x-=.004*sign(p.z)*sailorPaint.w;
         float slope=.46*frown-.34*worry+.18*attention;
         lens.y-=lid*(.01-12.*lens.x*lens.x)*(1.-1.7*fatigue)+slope*lens.x;
-        float radius=styled ? (frog ? (arctic?.048:.053) : pup?.031:.029)
+        float radius=roundFace ? (bird?.033:hare?.03:.034) : styled ? (frog ? (arctic?.048:.053) : pup?.031:.029)
           : frog?.044:pup?.035:kitten?.022:fox?.024:.029;
         float iris=softDot(lens,vec2(mix(radius,.038,lid),mix(radius*1.08,.0065,lid))*(1.+.23*startled),aa);
-        if((frog && !styled) || bird) dye=mix(dye,wool,softDot(eye,vec2(radius+.012,radius+.015),aa)*(1.-lid));
+        if(!styled && (frog || bird)) dye=mix(dye,wool,softDot(eye,vec2(radius+.012,radius+.015),aa)*(1.-lid));
+        if(kitten && styled) {
+          vec3 rim=arctic?vec3(.047,.602,.624):vec3(.902,.46,.05);
+          float edge=softDot(lens,vec2(.041,.044),aa);
+          dye=mix(dye,coffee,softDot(lens,vec2(.044,.046),aa)*(1.-lid));
+          dye=mix(dye,rim,edge*(.79-.19*smoothstep(-.02,.027,eye.y))*(1.-lid));
+        }
         dye=mix(dye,coffee,iris*.63);
         // The footprint filter has already made these marks exactly
         // transparent on distant faces. Preserve the broad iris and blush.
@@ -1195,7 +1476,14 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
           float brow=softDot(vec2(eye.x+.007,eye.y-lift-bend*eye.x),vec2(.033,.009+.003*frown),aa);
           float browAlpha=clamp(.56+.38*response,0.,1.);
           vec3 line=(fox && frown+worry<.25) ? wool : coffee;
-          if(styled && pup) {
+          if(roundFace){
+            if(hare) line=arctic?vec3(.058,.143,.232):vec3(.304,.072,.029);
+            if(kitten) line=arctic?vec3(.869,.939,1.):wool;
+            if(bird) line=arctic?vec3(.12,.243,.349):gold;
+            float liftNew=bird&&!arctic?.077:hare?.06:.067;
+            brow=softDot(vec2(eye.x+.009,eye.y-liftNew-(bend-.17)*eye.x),vec2(bird?.022:.027,.0095),aa);
+            if(!bird || arctic) dye=mix(dye,line,brow*detail*(.75+.21*response));
+          } else if(styled && pup) {
             vec3 hair=arctic?vec3(.96,.457,.126):p.z<0.?wool:coffee;
             brow=softDot(vec2(eye.x+.004,eye.y-lift-bend*eye.x),vec2(.032,.015),aa);
             dye=mix(dye,hair,brow*detail*.91);
@@ -1205,8 +1493,8 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
       if(finish==1.) {
         vec2 cheek=eye-vec2(frog?-.043:.036,frog?-.106:-.061);
         float blush=softDot(cheek,vec2(.044,.021),aa+.007);
-        dye=mix(dye,vec3(1.,.266,.213),blush*(.28+.26*joy+.19*relief+.31*frown));
-        if(detail>0. && ((pup && !styled) || hare)) {
+        if(!roundFace || kitten) dye=mix(dye,vec3(1.,.266,.213),blush*(.28+.26*joy+.19*relief+.31*frown));
+        if(detail>0. && (!styled && (pup || hare))) {
           float strokes=band(abs(cheek.x-.74*cheek.y)-.014,.0045,aa)*band(cheek.y,.014,aa);
           dye=mix(dye,vec3(.96,.163,.117),strokes*detail);
         }
@@ -1217,7 +1505,10 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
         if(detail>0. && !bird && z<(styled?.163:.095)) {
           float smileY=hare?.541:frog?.594:fox?.604:.603;
           float span=frog?.078:kitten?.052:.048;
-          if(styled) {
+          if(roundFace){
+            smileY=hare?.544:.601;
+            span=hare?.045:.06;
+          } else if(styled) {
             smileY=frog?.612:fox?.607:.599;
             span=frog?(arctic?.077:.107):fox?.061:.057;
           }
@@ -1225,7 +1516,11 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
           float arc=smileY+curve*(frog?1.55:1.)*pow(min(1.,z/span),2.);
           if(styled && frog) arc+=.012*smoothstep(.038,span,z)+.003*sin(25.*p.z);
           if(styled && (fox || pup)) arc+=.008*(1.-smoothstep(.0,.025,z))+.007*smoothstep(.025,span,z);
-          if(kitten || hare) arc+=.007*(1.-smoothstep(0.,.026,z));
+          if(roundFace) {
+            float u=min(1.,z/span);
+            arc=smileY+.012*pow(abs(u*2.-1.),1.65)+curve*u*u;
+          }
+          else if(kitten || hare) arc+=.007*(1.-smoothstep(0.,.026,z));
           float smile=band(p.y-arc,frog?.007:.005,aa)*(1.-smoothstep(span-aa,span+aa,z));
           float nose=!frog && !(styled && pup) ? band(p.z,.0035,aa)*band(p.y-smileY-.021,.019,aa) : 0.;
           float mouth=softDot(vec2(p.z,p.y-smileY),vec2(.041,.003+.028*joy),aa);
@@ -1235,17 +1530,45 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
             float pant=softDot(vec2(p.z,p.y-.592),vec2(.036,.024),aa)*(1.-smoothstep(arc-aa,arc+aa,p.y));
             mouth=max(mouth,pant);
           }
+          if(roundFace) {
+            float open=(hare && !arctic?.011:0.)+.021*joy;
+            mouth=softDot(vec2(p.z,p.y-smileY+.001),vec2(hare?.027:.034,open+.001),aa)*(1.-smoothstep(arc-aa,arc+aa,p.y))*smoothstep(.0,.007,open);
+            nose=band(p.z,.0033,aa)*band(p.y-smileY-.022,.011,aa);
+          }
           float lips=mix(max(nose,max(smile,mouth)),gasp,startled);
           dye=mix(dye,coffee,lips*detail);
           float tongue=softDot(vec2(p.z,p.y-smileY+.025),styled?vec2(.029,.016):vec2(.032,.013),aa);
+          if(roundFace)tongue=softDot(vec2(p.z,p.y-smileY+.015),vec2(.021,.01),aa);
           dye=mix(dye,vec3(1.,.18,.19),tongue*mouth*detail);
         }
+      }
+    }
+  } else if(styled && bird && finish==0. && p.y<.138) {
+    float depth=smoothstep(.0,.065,p.y);
+    dye=mix(dye*.63,dye,depth);
+    float edge=1.-smoothstep(.095,.18,p.x);
+    dye=mix(dye,arctic?vec3(1.,.391,.127):vec3(1.,.53,.032),.68*(1.-edge));
+    float glow=softDot(vec2(p.x-.094,abs(p.z)-.14),vec2(.073,.054),.014);
+    dye=mix(dye,vec3(1.,.8,.33),.35*glow*smoothstep(.034,.054,p.y));
+  } else if(finish==10. && styled && hare) {
+    if(arctic) {
+      float tip=1.003+(p.z<0.?.033:0.)+.046*sin(20.*z)+.13*(p.x+.043);
+      float ink=smoothstep(tip-aa,tip+aa,p.y);
+      if(dye.b>dye.r) {
+        dye=mix(dye,vec3(.037,.097,.187),ink);
+        dye=mix(dye,vec3(.42,.775,.845),band(p.y-tip-.024,.008,aa));
       }
     }
   } else if(finish==10. && styled && fox) {
     float cap=smoothstep(.972-aa,.972+aa,p.y-.40*(z-.26));
     if(p.x<-.022 || p.y>1.0 || z>.325)
       dye=mix(dye,arctic?vec3(.034,.088,.155):vec3(.062,.021,.026),cap);
+  } else if(finish==2. && bird && styled) {
+    float seam=.622+(.013+.009*joy-.018*frown)*smoothstep(.0,.069,z);
+    dye=mix(dye,arctic?vec3(.692,.062,.035):vec3(.91,.172,.014),1.-smoothstep(seam-aa,seam+aa,p.y));
+    dye=mix(dye,vec3(.113,.024,.018),band(p.y-seam,.004+.007*joy+.014*startled,aa));
+    float nose=softDot(vec2(z-.022,p.y-.657),vec2(.005,.0035),aa);
+    dye=mix(dye,vec3(.319,.092,.021),nose*smoothstep(.277,.299,p.x));
   } else if(finish==2. && bird) {
     dye=mix(dye,vec3(.812,.174,.013),1.-smoothstep(.641-aa,.641+aa,p.y));
     float seam=.637+(.009+.012*joy-.024*frown)*smoothstep(0.,.07,z);
@@ -1280,7 +1603,23 @@ void sailorDye(inout vec3 dye, out vec3 gleam) {
     float tip=1.-smoothstep(.052-aa,.052+aa,h.x+abs(h.y+.012));
     dye=mix(dye,vec3(.97,.055,.069),max(heart,tip));
   } else if(finish==7.) {
-    if(styled && fox) {
+    if(styled && kitten) {
+      float t=p.y+.018*sin(17.*z);
+      vec3 dark=arctic?vec3(.044,.093,.167):vec3(.051,.069,.087);
+      if(arctic){
+        for(int k=0;k<3;k++) {
+          float at=.27+.104*float(k);
+          dye=mix(dye,dark,band(t-at,.022,aa));
+        }
+        dye=mix(dye,dark,smoothstep(.593-aa,.593+aa,t));
+        dye=mix(dye,vec3(.887,.971,.995),smoothstep(.718-aa,.718+aa,t+.055*(1.-smoothstep(.392,.49,z))));
+      } else {
+        dye=mix(dye,dark,band(t-.334,.033,aa));
+        dye=mix(dye,wool,band(t-.464,.037,aa));
+        dye=mix(dye,dark,smoothstep(.55-aa,.55+aa,t));
+        dye=mix(dye,wool,smoothstep(.704-aa,.704+aa,t+.067*(1.-smoothstep(.368,.444,z))));
+      }
+    } else if(styled && fox) {
       float edge=p.y+.31*(z-.41)-.033*cos((p.x+.4)*22.);
       float tip=smoothstep(.492-aa,.492+aa,edge);
       dye=mix(dye,arctic?vec3(.11,.244,.337):vec3(.25,.041,.028),band(edge-.439,.016,aa));
