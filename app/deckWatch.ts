@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { flightDeck } from "./embarkation";
 import type { FormationUnit } from "./formation";
-import { sailorDepth, sailorGeometry, sailorMaterial, type SailorRole, type SailorTool } from "./sailorArt";
+import { sailorDepth, sailorGeometry, sailorMaterial, type SailorRole, type SailorTool, type SailorVariant } from "./sailorArt";
 import { prepareSailorPaint } from "./sailorPaint";
 import { deckForces, passageTime, respond, watchReaction, watchRoster, type WatchEnvironment, type WatchEvents } from "./watchBehavior";
 import { watchMarks } from "./watchMarks";
@@ -198,7 +198,7 @@ export function walkStation(s: Station, time: number, out: {x: number; yaw: numb
 }
 
 type BatchPlan = {
-  role:SailorRole; species:number; tool?:SailorTool; count:number;
+  role:SailorRole; species:number; variant:SailorVariant; tool?:SailorTool; count:number;
   small:boolean; base:number; stream?:ReturnType<typeof watchBatch>;
 };
 
@@ -240,8 +240,8 @@ function watchStreams(capacity:number) {
 }
 type WatchStreams=ReturnType<typeof watchStreams>;
 function watchBatch(scene: THREE.Scene, plan:BatchPlan, weather:WatchEnvironment["weather"], material: THREE.Material, pool:WatchStreams) {
-  const {role,count,small,species,tool,base}=plan;
-  const geometry = sailorGeometry(role, small, species, weather, tool);
+  const {role,count,small,species,variant,tool,base}=plan;
+  const geometry = sailorGeometry(role, small, species, weather, tool, variant);
   // All roles and species at this distance share the same two VBOs.
   const {matrices,cues}=pool;
   geometry.setAttribute("crewMotion",new THREE.InterleavedBufferAttribute(cues,4,base*12));
@@ -251,6 +251,7 @@ function watchBatch(scene: THREE.Scene, plan:BatchPlan, weather:WatchEnvironment
   mesh.instanceMatrix=new WatchMatrices(matrices,base*12,count);
   mesh.name = "watch-"+role+(small ? "-distant" : "");
   mesh.userData.species=species;
+  mesh.userData.variant=variant;
   mesh.userData.dreamEmissionExcluded = true;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count=0;
@@ -322,11 +323,11 @@ export function createDeckWatch(scene: THREE.Scene, ships: THREE.Group[], boats?
   });
   type Frame = typeof crew[number];
   const plans=new Map<string,BatchPlan>();
-  function assign(s:Station,species:number,small:boolean) {
+  function assign(s:Station,{species,variant}:Seat["animal"],small:boolean) {
     const tool=small && s.tool!=="flags" ? undefined : s.tool;
-    const key=s.role+":"+species+":"+tool+":"+small;
+    const key=s.role+":"+species+":"+variant+":"+tool+":"+small;
     let plan=plans.get(key);
-    if(!plan) plans.set(key,plan={role:s.role,species,tool,small,count:0,base:0});
+    if(!plan) plans.set(key,plan={role:s.role,species,variant,tool,small,count:0,base:0});
     plan.count++;
     return plan;
   }
@@ -351,7 +352,7 @@ export function createDeckWatch(scene: THREE.Scene, ships: THREE.Group[], boats?
       const bearing=pad ? shortest(Math.atan2(station.z-pad[2],pad[0]-station.x)-station.yaw) : 0;
       const view=launch ? 1.45+station.yaw : station.view??(role==="captain"?.43:station.route?undefined:1.52+station.yaw);
       const seat={frame,station,subject,bearing,view,animal,response:watchReaction(),
-        near:assign(station,animal.species,false),far:assign(station,animal.species,true)};
+        near:assign(station,animal,false),far:assign(station,animal,true)};
       subjects.push(subject);
       byId.set(id,seat);
       return seat;

@@ -1,6 +1,6 @@
 import { MathUtils } from "three";
 import type { Station } from "./deckWatch";
-import { SailorMood, type SailorMoodId, type SailorWeather } from "./sailorArt";
+import { SailorMood, type SailorMoodId, type SailorVariant, type SailorWeather } from "./sailorArt";
 import { seededRandom, stableSeed } from "./viewModel";
 
 export type WatchEnvironment = {
@@ -15,18 +15,26 @@ export function uniformWeather(climate:string, time:string, season:string, preci
   return "fair";
 }
 
+const variantSpecies=[0,3,5]; // fox, tree frog, pup
+const variants:readonly SailorVariant[]=["classic","harbor","arctic"];
+
 // Deal one shuffled bag at a time, with an independent dye and temperament
 // for each animal. The shuffle never selects a post, a rank, or a uniform.
 export function watchRoster(seed:number, hull:string, count:number) {
   const random=seededRandom(stableSeed("watch",seed,hull));
+  const firstLook=stableSeed("watch-variant",seed,hull);
   const bag=[0,1,2,3,4,5];
   return Array.from({length:count},(_,index)=>{
     if(index%bag.length===0) for(let i=bag.length-1;i>0;i--){
       const j=Math.floor(random()*(i+1));
       [bag[i],bag[j]]=[bag[j],bag[i]];
     }
+    // Each bag shows all three looks. Rotate them between species without
+    // consuming a random draw that would change an existing sailor's traits.
+    const species=bag[index%bag.length], slot=variantSpecies.indexOf(species);
+    const variant:SailorVariant=slot<0 ? "classic" : variants[(firstLook+slot+Math.floor(index/bag.length))%variants.length];
     return {
-      species:bag[index%bag.length], dye:Math.fround(random()), temperament:random(),
+      species, variant, dye:Math.fround(random()), temperament:random(),
       offset:Math.fround(random()*6.28), pace:.78+.39*random(), delay:.06+.48*random(),
     };
   });

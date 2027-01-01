@@ -660,7 +660,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-APPLIES TO: @isaacs/nonrecursive-glob-match@1.1.0 (LICENSE.md)
+APPLIES TO: @isaacs/nonrecursive-glob-match@1.1.15 (LICENSE.md)
 ================================================================================
 # Blue Oak Model License
 
@@ -1644,7 +1644,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-APPLIES TO: brace-expansion@5.1.2 (LICENSE)
+APPLIES TO: brace-expansion@5.1.6 (LICENSE)
 ================================================================================
 MIT License
 
@@ -3013,7 +3013,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-APPLIES TO: js-yaml@4.3.2 (LICENSE)
+APPLIES TO: js-yaml@4.3.3 (LICENSE)
 ================================================================================
 (The MIT License)
 
@@ -3193,7 +3193,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-APPLIES TO: minimatch@11.0.10 (LICENSE.md)
+APPLIES TO: minimatch@11.0.33 (LICENSE.md)
 ================================================================================
 # Blue Oak Model License
 
