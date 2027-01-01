@@ -66,8 +66,8 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 
 ### BlueOak-1.0.0
 
-- @isaacs/nonrecursive-glob-match@1.1.0 — development
-- minimatch@11.0.10 — development
+- @isaacs/nonrecursive-glob-match@1.1.15 — development
+- minimatch@11.0.33 — development
 
 ### BSD-2-Clause
 
@@ -216,7 +216,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - balanced-match@1.0.2 — development
 - balanced-match@4.0.4 — development
 - brace-expansion@1.1.21 — development
-- brace-expansion@5.1.2 — development
+- brace-expansion@5.1.6 — development
 - browserslist@4.28.8 — development
 - callsites@3.1.0 — development
 - chalk@4.1.2 — development
@@ -254,7 +254,7 @@ Installed license and notice texts are reproduced in `THIRD_PARTY_LICENSES.txt`.
 - is-extglob@2.1.1 — development
 - is-glob@4.0.3 — development
 - js-tokens@4.0.0 — development
-- js-yaml@4.3.2 — development
+- js-yaml@4.3.3 — development
 - jsesc@3.1.0 — development
 - json-buffer@3.0.1 — development
 - json-schema-traverse@0.4.1 — development
